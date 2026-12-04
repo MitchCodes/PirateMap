@@ -103,6 +103,7 @@ class Providers:
             # Only the free SDK's provider adapter is used; routing remains our code.
             import litellm
             litellm.telemetry = False
+            payload["stream_options"] = {"include_usage": True}
             try:
                 stream = await litellm.acompletion(**payload, num_retries=0)
                 try:

@@ -33,3 +33,10 @@ jobs:
           /tmp/piratemap-wheel/bin/piratemap init
           /tmp/piratemap-wheel/bin/piratemap check
           /tmp/piratemap-wheel/bin/piratemap --version
+      - name: Upload tested packages
+        if: matrix.python == '3.14'
+        uses: actions/upload-artifact@v4
+        with:
+          name: piratemap-packages
+          path: dist/*
+          retention-days: 14

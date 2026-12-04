@@ -9,6 +9,7 @@ from functools import lru_cache
 from dataclasses import dataclass
 from .providers import UpstreamError
 from .state import BudgetExceeded
+from .usage import input_estimate, output_characters, token_value
 
 
 class RoutingError(Exception):
@@ -59,6 +60,7 @@ class Decision:
     reason: str
     session: str
     turn_hash: str
+    request_id: str | None = None
 
 
 class Engine:
@@ -67,7 +69,7 @@ class Engine:
         self.cooldowns = {}
         self.inflight = asyncio.Semaphore(8)
 
-    async def choose(self, body, session="", classify=True):
+    async def choose(self, body, session="", classify=True, request_id=None):
         c = self.config
         user = next((m for m in reversed(body["messages"]) if m["role"] == "user"), {})
         turn_hash = hashlib.sha256(json.dumps(user, sort_keys=True).encode()).hexdigest()
@@ -88,10 +90,12 @@ class Engine:
         elif old and old["turn_hash"] == turn_hash:
             name, reason = old["category"], "tool_sequence_affinity"
         else:
-            name, reason = await self.classify(body, classify)
-        return Decision(name, reason, session, turn_hash)
+            name, reason = await self.classify(body, classify, request_id)
+        self.state.update_request(request_id, category=name, reason=reason)
+        self.state.event(request_id, "decision", detail=reason)
+        return Decision(name, reason, session, turn_hash, request_id)
 
-    async def classify(self, body, use_model=True):
+    async def classify(self, body, use_model=True, request_id=None):
         c = self.config
         latest = next((text_content(m) for m in reversed(body["messages"]) if m["role"] == "user"), "")
         # Explicit administrator rules precede the classifier, not untrusted tool output.
@@ -110,36 +114,42 @@ class Engine:
             {"role": "user", "content": bounded}],
             "max_tokens": c.classifier.max_output_tokens, "response_format": {"type": "json_object"}}
         reservation = None
+        output_chars = 0
+        usage = None
         route_name = c.classifier.route
         try:
             async with asyncio.timeout(c.classifier.timeout_seconds):
                 await self.providers.refresh_catalog()
-                reservation, payload = await self.prepare(route_name, payload, "classifier", "", "classifier")
+                reservation, payload = await self.prepare(route_name, payload, "classifier", "", "classifier", request_id)
+                self.state.event(request_id, "classifier_started", route_name)
                 chunks = self.providers.chunks(route_name, payload)
                 result, usage = "", None
                 try:
                     async for item in chunks:
+                        output_chars += output_characters(item)
                         if item.get("usage"):
                             usage = item["usage"]
                         for choice in item.get("choices", []):
                             result += choice.get("delta", {}).get("content") or ""
                 finally:
                     await chunks.aclose()
-                self.settle(reservation, route_name, usage, "ok")
+                self.settle(reservation, route_name, usage, "ok", output_chars)
                 reservation = None
                 answer = json.loads(result)
                 if not isinstance(answer, dict):
                     raise ValueError("Classifier must return an object")
                 if answer.get("category") in choices and c.classifier.confidence_threshold <= float(answer.get("confidence", 0)) <= 1:
+                    self.state.event(request_id, "classifier_result", route_name, answer["category"])
                     return answer["category"], "decision_model"
-        except (UpstreamError, RoutingError, BudgetExceeded, TimeoutError, ValueError, TypeError):
-            pass
+        except (UpstreamError, RoutingError, BudgetExceeded, TimeoutError, ValueError, TypeError) as exc:
+            self.state.event(request_id, "classifier_fallback", route_name, type(exc).__name__)
         finally:
             if reservation:
-                self.state.finish(reservation, "classifier_failed_usage_unknown")
+                self.settle(reservation, route_name, usage, "classifier_failed", output_chars)
+        self.state.event(request_id, "classifier_default", route_name, c.default_category)
         return c.default_category, "classifier_unavailable_or_uncertain"
 
-    async def prepare(self, route_name, body, category, session, reason):
+    async def prepare(self, route_name, body, category, session, reason, request_id=None):
         cfg = self.config
         route = cfg.routes[route_name]
         backend = cfg.backends[route.backend]
@@ -183,25 +193,34 @@ class Engine:
         ident = self.state.reserve(route.backend, route_name, category, session, dollars,
                                    in_tokens + output_limit, cfg.limits,
                                    backend.daily_token_limit if backend.subscription else None, reason)
+        self.state.link_call(ident, request_id, route.model, payload.get("reasoning_effort"), input_estimate(body))
         return ident, payload
 
-    def settle(self, ident, route_name, usage, status):
+    def settle(self, ident, route_name, usage, status, output_chars=0):
+        reported_input = token_value(usage, "prompt_tokens")
+        reported_output = token_value(usage, "completion_tokens")
+        tokens = token_value(usage, "total_tokens")
+        if tokens is None and reported_input is not None and reported_output is not None:
+            tokens = reported_input + reported_output
+        output_estimate = math.ceil(output_chars / 4)
         if not usage:
             self.state.finish(ident, status + "_usage_unknown")
+            self.state.record_usage(ident, estimated_output=output_estimate)
             return
-        tokens = usage.get("total_tokens")
-        if tokens is None and "prompt_tokens" in usage and "completion_tokens" in usage:
-            tokens = usage["prompt_tokens"] + usage["completion_tokens"]
-        if not isinstance(tokens, int) or tokens < 0:
-            tokens = None
         route = self.config.routes[route_name]
-        cost = 0 if self.config.backends[route.backend].subscription else usage.get("cost")
-        if cost is None and "prompt_tokens" in usage and "completion_tokens" in usage:
-            inp, out = self.providers.prices(route_name)
-            cost = (usage["prompt_tokens"] * inp + usage["completion_tokens"] * out) / 1e6
-        if cost is not None and (not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0):
+        subscription = self.config.backends[route.backend].subscription
+        cost = 0 if subscription else usage.get("cost")
+        cost_source = "subscription" if subscription else "provider_reported"
+        if cost is not None and (type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0):
             cost = None
+        if cost is None and reported_input is not None and reported_output is not None:
+            inp, out = self.providers.prices(route_name)
+            cost = (reported_input * inp + reported_output * out) / 1e6
+            cost_source = "estimated_rates"
+        if cost is None:
+            cost_source = "retained_reserve"
         self.state.finish(ident, status, cost, tokens)
+        self.state.record_usage(ident, output_estimate, reported_input, reported_output, tokens, cost_source)
 
     async def start(self, body, decision):
         await self.providers.refresh_catalog()
@@ -213,22 +232,28 @@ class Engine:
         for route in routes:
             ident, stream = None, None
             try:
-                ident, payload = await self.prepare(route, body, decision.category, decision.session, decision.reason)
+                ident, payload = await self.prepare(route, body, decision.category, decision.session, decision.reason, decision.request_id)
+                self.state.event(decision.request_id, "attempt", route)
                 stream = self.providers.chunks(route, payload)
                 first = await anext(stream)
                 self.state.pin(decision.session, decision.category, decision.turn_hash, cfg.limits.session_ttl_seconds)
-                return route, ident, self.track(stream, first, ident, route)
+                self.state.update_request(decision.request_id, route=route)
+                self.state.event(decision.request_id, "selected", route)
+                return route, ident, self.track(stream, first, ident, route, decision.request_id)
             except (RoutingError, BudgetExceeded) as exc:
                 reasons.append(f"{route}: {exc}")
+                self.state.event(decision.request_id, "skipped", route, str(exc))
             except (UpstreamError, StopAsyncIteration) as exc:
                 status = exc.status if isinstance(exc, UpstreamError) else 502
                 if ident:
                     if status in (400, 401, 403, 404, 429):
                         self.state.finish(ident, "rejected", 0, 0)
+                        self.state.record_usage(ident, reported_input=0, reported_output=0, reported_total=0, cost_source="rejected")
                     else:
                         self.state.finish(ident, "upstream_failed_usage_unknown")
                 self.cooldowns[route] = time.time() + cfg.limits.cooldown_seconds
                 reasons.append(f"{route}: upstream_{status}")
+                self.state.event(decision.request_id, "upstream_failed", route, f"http_{status}")
             except BaseException:
                 if ident:
                     self.state.finish(ident, "interrupted_usage_unknown")
@@ -239,20 +264,24 @@ class Engine:
                 await stream.aclose()
         raise RoutingError("No eligible route. " + "; ".join(reasons))
 
-    async def track(self, stream, first, ident, route):
+    async def track(self, stream, first, ident, route, request_id=None):
         usage, status = None, "interrupted"
+        output_chars = 0
         try:
             if first.get("usage"):
                 usage = first["usage"]
+            output_chars += output_characters(first)
             yield first
             async for chunk in stream:
+                output_chars += output_characters(chunk)
                 if chunk.get("usage"):
                     usage = chunk["usage"]
                 yield chunk
             status = "ok"
         finally:
             await stream.aclose()
-            self.settle(ident, route, usage, status)
+            self.settle(ident, route, usage, status, output_chars)
+            self.state.event(request_id, "call_finished", route, status)
 
 
 def aggregate(chunks):

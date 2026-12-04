@@ -41,6 +41,14 @@ def main():
     sub.add_parser("check")
     sub.add_parser("status")
     sub.add_parser("catalog", help="Probe models on the configured Hermes Codex account")
+    p = sub.add_parser("logs", help="Review stored request routing and usage without model calls")
+    p.add_argument("--limit", type=int, default=20, choices=range(1, 201), metavar="1..200")
+    p.add_argument("--request", help="Filter by the full x-router-request-id")
+    p.add_argument("--route", help="Filter by any attempted or skipped route")
+    p.add_argument("--status", choices=["running", "completed", "failed", "rejected", "interrupted"])
+    p.add_argument("--details", action="store_true", help="Include each routing decision and skipped candidate")
+    p.add_argument("--follow", action="store_true", help="Poll for new or updated requests every two seconds")
+    p.add_argument("--json", action="store_true", help="Output one JSON object per request snapshot (JSONL)")
     for name in ["preview", "ask"]:
         p = sub.add_parser(name)
         p.add_argument("prompt")
@@ -86,6 +94,10 @@ def main():
     headers = {"Authorization": "Bearer " + key}
     base = os.environ.get("PIRATEMAP_URL", "http://127.0.0.1:4000")
     with httpx.Client(base_url=base, headers=headers, timeout=240) as client:
+        if args.command == "logs":
+            from .logs import review_logs
+            review_logs(client, args)
+            return
         if args.command == "status":
             r = client.get("/v1/router/status")
         elif args.command == "outcome":
@@ -97,7 +109,7 @@ def main():
             r = client.post("/v1/router/preview" if args.command == "preview" else "/v1/chat/completions",
                             json=body, headers={"x-piratemap-session-id": args.session})
         print(json.dumps(r.json(), indent=2))
-        for key in ["x-router-category", "x-router-route", "x-router-reason", "x-router-request-id"]:
+        for key in ["x-router-category", "x-router-route", "x-router-reason", "x-router-request-id", "x-router-call-id"]:
             if key in r.headers:
                 print(f"{key}: {r.headers[key]}")
         r.raise_for_status()

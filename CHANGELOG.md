@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 — Request routing and usage logs
+
+- Persistent request traces link classification, route skips, fallback attempts,
+  selected model/effort, completion status, and elapsed time.
+- `piratemap logs` supports details, filters, JSONL, and following live updates;
+  authenticated `GET /v1/router/logs` exposes the same records.
+- Provider-reported input/output/total tokens are distinguished from cheap text-length
+  estimates. Estimates do not reduce conservative budget reservations. No extra LLM
+  calls and no prompt/response content storage are introduced.
+- Additive SQLite migration preserves old accounting and identifies requests
+  interrupted by a service restart.
+- Copilot streams request usage explicitly through the free SDK adapter.
+- `x-router-request-id` now identifies the whole request; `x-router-call-id`
+  identifies its selected inference reservation.
+
 ## 0.1.0 — Initial public preview
 
 - PirateMap command-line interface, API branding, compass artwork, and portable setup.

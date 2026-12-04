@@ -27,7 +27,103 @@ class State:
           id TEXT PRIMARY KEY, category TEXT, turn_hash TEXT, failures INTEGER,
           expires REAL);
         CREATE TABLE IF NOT EXISTS outcomes (id TEXT PRIMARY KEY, session TEXT);
+        CREATE TABLE IF NOT EXISTS requests (
+          id TEXT PRIMARY KEY, ts REAL NOT NULL, finished_at REAL,
+          alias TEXT, session TEXT, kind TEXT NOT NULL, status TEXT NOT NULL,
+          category TEXT, reason TEXT, route TEXT, activity INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS requests_activity ON requests(activity);
+        CREATE TABLE IF NOT EXISTS routing_events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL,
+          ts REAL NOT NULL, kind TEXT NOT NULL, route TEXT, detail TEXT);
+        CREATE INDEX IF NOT EXISTS events_request ON routing_events(request_id,seq);
+        CREATE TABLE IF NOT EXISTS call_details (
+          call_id TEXT PRIMARY KEY, request_id TEXT NOT NULL, model TEXT, effort TEXT,
+          estimated_input INTEGER, estimated_output INTEGER DEFAULT 0,
+          reported_input INTEGER, reported_output INTEGER, reported_total INTEGER,
+          token_source TEXT DEFAULT 'estimated', cost_source TEXT DEFAULT 'reserved');
+        CREATE INDEX IF NOT EXISTS details_request ON call_details(request_id);
         """)
+
+    def begin_request(self, kind, session="", alias=None):
+        ident = uuid.uuid4().hex
+        self.db.execute("INSERT INTO requests(id,ts,alias,session,kind,status) VALUES (?,?,?,?,?,?)",
+                        (ident, time.time(), alias, session, kind, "running"))
+        self.event(ident, "received")
+        return ident
+
+    def update_request(self, ident, **fields):
+        if not ident:
+            return
+        allowed = {"alias", "session", "category", "reason", "route", "status", "finished_at"}
+        if not fields or not fields.keys() <= allowed:
+            raise ValueError("Invalid request update")
+        self.db.execute("UPDATE requests SET " + ",".join(f"{key}=?" for key in fields) + " WHERE id=?",
+                        [*fields.values(), ident])
+
+    def event(self, ident, kind, route=None, detail=None):
+        if not ident:
+            return
+        cursor = self.db.execute("INSERT INTO routing_events(request_id,ts,kind,route,detail) VALUES (?,?,?,?,?)",
+                                 (ident, time.time(), kind, route, detail))
+        self.db.execute("UPDATE requests SET activity=? WHERE id=?", (cursor.lastrowid, ident))
+
+    def end_request(self, ident, status, detail=None):
+        if not ident:
+            return
+        self.update_request(ident, status=status, finished_at=time.time())
+        self.event(ident, "finished", detail=detail or status)
+
+    def recover_requests(self):
+        # The service is single-worker. A previous process may have died mid-request.
+        for row in self.db.execute("SELECT id FROM requests WHERE status='running'").fetchall():
+            self.end_request(row[0], "interrupted", "service_restarted; accounting reservations retained")
+
+    def link_call(self, call_id, request_id, model, effort, estimated_input):
+        if request_id:
+            self.db.execute("INSERT INTO call_details(call_id,request_id,model,effort,estimated_input) VALUES (?,?,?,?,?)",
+                            (call_id, request_id, model, effort, estimated_input))
+
+    def record_usage(self, call_id, estimated_output=0, reported_input=None, reported_output=None,
+                     reported_total=None, cost_source="retained_reserve"):
+        source = "reported" if reported_total is not None else "partial" if reported_input is not None or reported_output is not None else "estimated"
+        self.db.execute("""UPDATE call_details SET estimated_output=?,reported_input=?,reported_output=?,
+                        reported_total=?,token_source=?,cost_source=? WHERE call_id=?""",
+                        (estimated_output, reported_input, reported_output, reported_total, source, cost_source, call_id))
+
+    def request_logs(self, limit=20, after=None, request_id=None, route=None, status=None):
+        clauses, args = [], []
+        if after is not None:
+            clauses.append("r.activity>?"); args.append(after)
+        if request_id:
+            clauses.append("r.id=?"); args.append(request_id)
+        if route:
+            clauses.append("EXISTS (SELECT 1 FROM routing_events e WHERE e.request_id=r.id AND e.route=?)"); args.append(route)
+        if status:
+            clauses.append("r.status=?"); args.append(status)
+        query = "SELECT r.* FROM requests r" + (" WHERE " + " AND ".join(clauses) if clauses else "")
+        query += " ORDER BY r.activity " + ("ASC" if after is not None else "DESC") + " LIMIT ?"
+        rows = self.db.execute(query, [*args, min(max(limit, 1), 200)]).fetchall()
+        requests = []
+        for row in rows:
+            item = dict(row)
+            item["duration_ms"] = round(((item["finished_at"] or time.time()) - item["ts"]) * 1000)
+            item["events"] = [dict(e) for e in self.db.execute(
+                "SELECT seq,ts,kind,route,detail FROM routing_events WHERE request_id=? ORDER BY seq", (item["id"],))]
+            calls = [dict(c) for c in self.db.execute("""
+                SELECT c.id,c.ts,c.backend,c.route,c.category,c.status,c.dollars AS accounting_usd,
+                c.tokens AS budget_tokens,d.model,d.effort,d.estimated_input,d.estimated_output,
+                d.reported_input,d.reported_output,d.reported_total,d.token_source,d.cost_source
+                FROM calls c JOIN call_details d ON c.id=d.call_id WHERE d.request_id=? ORDER BY c.ts
+                """, (item["id"],))]
+            for call in calls:
+                call["input_tokens"] = call["reported_input"] if call["reported_input"] is not None else call["estimated_input"]
+                call["output_tokens"] = call["reported_output"] if call["reported_output"] is not None else call["estimated_output"]
+                call["total_tokens"] = call["reported_total"] if call["reported_total"] is not None else call["input_tokens"] + call["output_tokens"]
+            item["calls"] = calls
+            item["total_tokens"] = sum(c["total_tokens"] for c in calls)
+            item["accounting_usd"] = sum(c["accounting_usd"] for c in calls)
+            requests.append(item)
+        return {"requests": requests, "next_cursor": max([r["activity"] for r in requests], default=after or 0)}
 
     @staticmethod
     def boundaries():

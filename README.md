@@ -10,11 +10,12 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.1.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.2.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
 [Configure routing](#configure-routing) · [Subscriptions](#optional-subscriptions) ·
+[Request logs](#review-request-logs) ·
 [Operations](#run-at-startup-on-linux) · [Limitations](#limitations) ·
 [Publish to GitHub](docs/PUBLISHING.md)
 
@@ -435,6 +436,7 @@ All endpoints except `/health` require `Authorization: Bearer <PIRATEMAP_API_KEY
 | `GET /v1/models` | Automatic and manual category aliases |
 | `POST /v1/chat/completions` | OpenAI-compatible inference, including SSE streaming |
 | `GET /v1/router/status` | Limits, quota readings, totals, recent accounting records |
+| `GET /v1/router/logs` | Request traces, route decisions, and reported/estimated token usage |
 | `POST /v1/router/preview` | Category/candidate preview; `invoke_classifier: true` permits classifier spend |
 | `POST /v1/router/outcomes` | `{session_id, event_id, success}` outcome report |
 
@@ -453,6 +455,74 @@ response = client.chat.completions.create(
 )
 print(response.choices[0].message.content)
 ```
+
+## Review request logs
+
+PirateMap 0.2.0 automatically records each authenticated completion/preview request
+in the existing SQLite database. It records the requested alias, hashed session ID,
+classification reason, skipped candidates and their reasons, selected route/model,
+reasoning effort, status, duration, and usage. Classifier and solver calls share a
+request ID, so you can see the overhead of classification alongside inference.
+
+No prompt text, response text, image bytes, API keys, or raw session IDs are stored
+in these traces. Reading logs does not invoke the classifier, solver, or quota API.
+Authentication failures are not retained as request traces. Malformed authenticated
+completion requests are logged as rejected, without echoing their body.
+
+From the configuration directory, with your virtual environment active:
+
+```bash
+piratemap logs                       # latest 20 request snapshots
+piratemap logs --limit 50 --details   # include every skip, attempt, and fallback
+piratemap logs --follow              # watch new/updated requests; Ctrl+C stops
+piratemap logs --status failed --details
+piratemap logs --route haiku-copilot
+piratemap logs --request REQUEST_ID --details
+piratemap logs --limit 200 --json > request-log.jsonl
+```
+
+Replace `REQUEST_ID` with the full `x-router-request-id` returned by a request.
+`x-router-call-id` identifies the selected inference reservation. The request ID now
+identifies the whole routing trace, rather than just one budget reservation. The
+CLI displays timestamps in UTC and duration in milliseconds. `--follow` polls the
+local database-backed API every two seconds and may display the same request again
+when its state changes. JSON output is one request snapshot per line.
+
+Example (illustrative):
+
+```text
+2026-12-04T12:00:00Z  <request-id>  completed 850ms
+  completion  piratemap-auto -> screenshot -> haiku-copilot
+  reason=image_capability_rule  accounting_usd=0.000000
+  screenshot: haiku-copilot [copilot] github_copilot/claude-haiku-5.5 effort=low
+    ok  tokens=31 (reported; in=27, out=4)  cost_source=subscription
+```
+
+**Token labels:** `reported` means the provider returned a total token count.
+`estimated` means the total is a lightweight heuristic; `partial` means some counts
+were reported and others estimated. A `~` before a number marks an estimate, even
+when the provider supplied a total but not an input/output breakdown. Estimates use
+roughly four text characters per token and a fixed 1,000-token allowance per input
+image, without decoding images or running another tokenizer/model. Streamed output
+is counted as it arrives. Hidden reasoning not exposed by the provider cannot be
+estimated reliably. These are telemetry estimates, not billing/tokenizer equivalents.
+
+The log's `budget_tokens` and `accounting_usd` retain the existing conservative
+accounting behavior. A missing usage report does **not** replace a safety reservation
+with a lower estimate. `cost_source` identifies provider-reported cost, configured
+rate estimates, subscription accounting, rejected calls, or retained reservations.
+Subscription accounting at zero does not guarantee a provider cannot charge overages.
+
+The API accepts `limit` (1–200), `request_id`, `route`, `status`, and an `after` activity
+cursor. Its `next_cursor` can be used to poll changes; updates to in-progress requests
+advance the cursor. A route filter includes requests where that route was skipped.
+
+Database upgrades are additive and preserve old accounting. Detailed traces start
+with 0.2.0; historical prompts/routing decisions cannot be reconstructed. On restart,
+previously running requests become interrupted and their budget reservations remain.
+Logs persist across restarts and have no automatic retention purge in this version.
+Back up the database with SQLite's backup API; do not delete it to clear logs because
+it also contains budget accounting. Run only one service worker against a database.
 
 ## Run at startup on Linux
 

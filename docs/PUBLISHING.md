@@ -36,7 +36,7 @@ From your local PirateMap directory:
 git add .
 git diff --cached --stat
 git diff --cached --check
-git commit -m "Prepare PirateMap v0.1.0 public preview"
+git commit -m "Prepare PirateMap v0.2.0 public preview"
 git branch -M main
 git remote add origin https://github.com/YOUR-USERNAME/PirateMap.git
 git push -u origin main
@@ -86,12 +86,12 @@ python scripts/check_dist.py
 Tag the reviewed commit and push the tag:
 
 ```bash
-git tag -a v0.1.0 -m "PirateMap v0.1.0 public preview"
-git push origin v0.1.0
+git tag -a v0.2.0 -m "PirateMap v0.2.0 public preview"
+git push origin v0.2.0
 ```
 
-On GitHub, choose **Releases → Draft a new release**, select `v0.1.0`, title it
-**PirateMap v0.1.0 — Public preview**, and use [release-notes.md](release-notes.md)
+On GitHub, choose **Releases → Draft a new release**, select `v0.2.0`, title it
+**PirateMap v0.2.0 — Public preview**, and use [release-notes.md](release-notes.md)
 as the body. Mark it **pre-release**. Attach the wheel and source tarball from
 `dist/` (and SHA256SUMS if generated), review, and publish when ready.
 

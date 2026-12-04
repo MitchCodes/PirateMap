@@ -4,7 +4,7 @@ import json
 import os
 from contextlib import asynccontextmanager
 from typing import Literal
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .config import load_config
@@ -41,6 +41,7 @@ def create_app(config=None, providers=None, state=None, api_key=None):
 
     @asynccontextmanager
     async def lifespan(app):
+        state.recover_requests()
         yield
         await providers.close()
 
@@ -71,7 +72,9 @@ def create_app(config=None, providers=None, state=None, api_key=None):
 
     @app.exception_handler(RoutingError)
     async def routing_error(request, exc):
-        return JSONResponse({"error": {"message": str(exc), "type": "routing_error"}}, status_code=exc.status)
+        ident = getattr(request.state, "trace_id", None)
+        return JSONResponse({"error": {"message": str(exc), "type": "routing_error"}}, status_code=exc.status,
+                            headers={"x-router-request-id": ident} if ident else None)
 
     @app.get("/health")
     async def health():
@@ -89,6 +92,11 @@ def create_app(config=None, providers=None, state=None, api_key=None):
                 "backends": {k: {"enabled": v.enabled, "subscription": v.subscription,
                                  "quota_used_percent": await providers.quota(k) if v.enabled and v.subscription else None}
                              for k, v in config.backends.items()}}
+
+    @app.get("/v1/router/logs")
+    async def logs(limit: int = Query(20, ge=1, le=200), after: int | None = Query(None, ge=0),
+                   request_id: str | None = None, route: str | None = None, status: str | None = None):
+        return state.request_logs(limit, after, request_id, route, status)
 
     @app.post("/v1/router/outcomes")
     async def outcomes(request: Request):
@@ -108,48 +116,85 @@ def create_app(config=None, providers=None, state=None, api_key=None):
             # Do not echo validation inputs: prompts may contain secrets.
             raise RoutingError("Invalid chat request schema", 400) from None
 
+    def begin_trace(request, kind):
+        session = session_key(request.headers.get("x-piratemap-session-id", request.headers.get("x-hermes-session-id", "")))
+        ident = state.begin_request(kind, session)
+        request.state.trace_id = ident
+        return ident, session
+
+    def record_alias(ident, body):
+        alias = body.get("model", "piratemap-auto")
+        allowed = {"piratemap-auto", "hermes-auto", *[prefix + k for prefix in ("piratemap/", "hermes/") for k in config.categories]}
+        state.update_request(ident, alias=alias if alias in allowed else "<unknown>")
+
+    def failure_status(exc):
+        if not isinstance(exc, Exception):
+            return "interrupted"
+        return "rejected" if isinstance(exc, RoutingError) and exc.status < 500 else "failed"
+
     @app.post("/v1/router/preview")
     async def preview(request: Request):
-        data = await read(request)
-        # Preview never invokes a billable classifier unless explicitly requested.
-        invoke = data.pop("invoke_classifier", False) is True
-        body = validate(data)
-        decision = await engine.choose(body, session_key(request.headers.get("x-piratemap-session-id", request.headers.get("x-hermes-session-id", ""))), invoke)
-        category = config.categories[decision.category]
-        return {"category": decision.category, "reason": decision.reason, "effort": category.effort,
-                "candidate_routes": category.routes, "classifier_invoked_if_needed": invoke}
+        ident, session = begin_trace(request, "preview")
+        try:
+            data = await read(request)
+            # Preview never invokes a billable classifier unless explicitly requested.
+            invoke = data.pop("invoke_classifier", False) is True
+            body = validate(data)
+            record_alias(ident, body)
+            decision = await engine.choose(body, session, invoke, ident)
+            category = config.categories[decision.category]
+            state.end_request(ident, "completed")
+            return JSONResponse({"category": decision.category, "reason": decision.reason, "effort": category.effort,
+                    "candidate_routes": category.routes, "classifier_invoked_if_needed": invoke}, headers={"x-router-request-id": ident})
+        except BaseException as exc:
+            state.end_request(ident, failure_status(exc), type(exc).__name__)
+            raise
 
     @app.post("/v1/chat/completions")
     async def completions(request: Request):
-        body = validate(await read(request))
-        session = session_key(request.headers.get("x-piratemap-session-id", request.headers.get("x-hermes-session-id", "")))
-        await engine.inflight.acquire()
+        request_id, session = begin_trace(request, "completion")
+        acquired = False
         try:
-            decision = await engine.choose(body, session)
+            body = validate(await read(request))
+            record_alias(request_id, body)
+            await engine.inflight.acquire()
+            acquired = True
+            decision = await engine.choose(body, session, request_id=request_id)
             route, ident, stream = await engine.start(body, decision)
-        except BaseException:
-            engine.inflight.release()
+        except BaseException as exc:
+            if acquired:
+                engine.inflight.release()
+            state.end_request(request_id, failure_status(exc), type(exc).__name__)
             raise
         headers = {"x-router-category": decision.category, "x-router-route": route,
-                   "x-router-request-id": ident, "x-router-reason": decision.reason}
+                   "x-router-request-id": request_id, "x-router-call-id": ident, "x-router-reason": decision.reason}
         if not body.get("stream"):
+            result_status = "interrupted"
             try:
-                return JSONResponse(aggregate([item async for item in stream]), headers=headers)
+                result = aggregate([item async for item in stream])
+                result_status = "completed"
+                return JSONResponse(result, headers=headers)
             except UpstreamError:
+                result_status = "failed"
                 raise RoutingError("Upstream failed; request was not replayed", 502) from None
             finally:
                 await stream.aclose()
+                state.end_request(request_id, result_status)
                 engine.inflight.release()
 
         async def events():
+            result_status = "interrupted"
             try:
                 async for item in stream:
                     yield "data: " + json.dumps(item, separators=(",", ":")) + "\n\n"
+                result_status = "completed"
                 yield "data: [DONE]\n\n"
             except UpstreamError:
+                result_status = "failed"
                 yield 'data: {"error":{"message":"Upstream stream interrupted; no replay attempted","type":"upstream_error"}}\n\n'
             finally:
                 await stream.aclose()
+                state.end_request(request_id, result_status)
                 engine.inflight.release()
         return StreamingResponse(events(), media_type="text/event-stream", headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

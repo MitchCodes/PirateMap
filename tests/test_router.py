@@ -301,3 +301,30 @@ async def test_body_limit(setup):
     app = create_app(cfg, p, state, KEY)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"Authorization": "Bearer " + KEY}) as client:
         assert (await client.post("/v1/chat/completions", json=BODY)).status_code == 413
+
+async def test_copilot_stream_requests_usage(setup, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from piratemap.providers import Providers
+    cfg, state, fake, engine = setup
+    received = {}
+    closed = []
+    class Stream:
+        def __aiter__(self):
+            async def items():
+                yield SimpleNamespace(model_dump=lambda **kwargs: {"choices": [], "usage": {"total_tokens": 31}})
+            return items()
+        async def aclose(self):
+            closed.append(True)
+    async def complete(**kwargs):
+        received.update(kwargs)
+        return Stream()
+    monkeypatch.setitem(sys.modules, "litellm", SimpleNamespace(acompletion=complete))
+    providers = Providers(cfg)
+    try:
+        chunks = [chunk async for chunk in providers.chunks("haiku-copilot", BODY)]
+        assert received["stream_options"] == {"include_usage": True}
+        assert chunks[0]["usage"]["total_tokens"] == 31
+        assert closed
+    finally:
+        await providers.close()
