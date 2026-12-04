@@ -30,8 +30,8 @@ def output_characters(chunk):
         if isinstance(reasoning, str):
             count += len(reasoning)
         else:
-            count += sum(len(d.get("text") or d.get("summary") or "") for d in delta.get("reasoning_details", []))
-        for call in delta.get("tool_calls", []):
+            count += sum(len(d.get("text") or d.get("summary") or "") for d in delta.get("reasoning_details") or [])
+        for call in delta.get("tool_calls") or []:
             function = call.get("function") or {}
             count += len(function.get("name") or "") + len(function.get("arguments") or "")
     return count

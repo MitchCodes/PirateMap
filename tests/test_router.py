@@ -73,6 +73,17 @@ async def test_subscription_first(setup):
     assert state.status()["today"] == {"usd": 0, "tokens": 12}
 
 
+async def test_claude_before_paid_and_reserve_fallback(setup):
+    cfg, state, p, engine = setup
+    cfg.backends['claude_subscription'].enabled = True
+    body = {**BODY, 'model': 'hermes/script'}
+    assert (await run(engine, body))[0] == 'sonnet-claude'
+    p.used = 80
+    assert (await run(engine, body))[0] == 'deepseek-paid'
+    p.used = None
+    assert (await run(engine, body))[0] == 'deepseek-paid'
+
+
 async def test_reserve_threshold_falls_back(setup):
     cfg, state, p, engine = setup
     p.used = 80

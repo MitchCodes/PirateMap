@@ -9,12 +9,12 @@ class Strict(BaseModel):
 
 
 class Backend(Strict):
-    adapter: Literal["openai", "codex", "litellm"]
+    adapter: Literal["openai", "codex", "litellm", "claude_code"]
     enabled: bool = True
     subscription: bool = False
     base_url: str = ""
     key_env: str = ""
-    quota: Literal["codex", "unknown"] = "unknown"
+    quota: Literal["codex", "claude_code", "unknown"] = "unknown"
     daily_token_limit: int = Field(default=500000, gt=0)
     token_limit_policy: Literal["always", "unknown_quota"] = "always"
     unknown_quota: Literal["local_budget", "skip"] = "local_budget"

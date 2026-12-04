@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.2.1 is an early public preview**.
+engine, and no paid gateway license. Version **0.3.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -62,7 +62,7 @@ The Codex bridge must run on the machine containing Hermes and its credentials.
 | Other OpenAI-compatible APIs | Implemented | Supply an endpoint, credential environment variable, and prices |
 | ChatGPT/Codex through Hermes | Implemented, optional | Hermes owns login and token refresh; bridge depends on Hermes internal APIs |
 | GitHub Copilot | Optional SDK adapter | Separate device login and account/model verification required |
-| Claude Pro subscription | Not directly implemented | Do not treat a subscription as an Anthropic API key |
+| Claude Pro/Max subscription | Experimental, optional | Official Hermes DirectSDK plugin and signed-in Claude Code; no API key |
 | Claude models via OpenRouter | Implemented | Paid API usage, not Claude Pro allowance |
 | TypeSafe/Jev decision API | Not implemented | The classifier is a configurable chat model, not the packaged Jev Router |
 
@@ -374,11 +374,55 @@ GitHub. A configured model is not a promise of included or unlimited access.
 
 ### Claude subscriptions
 
-Direct Claude Pro integration is not included. The disabled `claude_subscription`
-example is a placeholder for a separately installed, verified compatible gateway.
-Do not enable it merely because you have a Claude subscription. Claude models through
-OpenRouter remain paid API routes. PirateMap does not impersonate Claude Code or
-convert a subscription into general API credit.
+PirateMap uses Hermes' experimental [Claude Subscription DirectSDK plugin](https://github.com/NousResearch/hermes-official-plugins/tree/main/claude-subscription-directsdk),
+which runs the unmodified official Claude Code CLI as a model client. Hermes/PirateMap
+retain tool execution; the CLI does not execute its own tools. Configure the same
+`hermes_python`, `hermes_source`, and `hermes_home` paths as for the Codex bridge.
+Use the Python **inside Hermes' virtual environment**, not its resolved interpreter.
+
+On the router host, install Claude Code using its official installer, then run:
+
+```bash
+hermes plugins install claude-subscription-directsdk
+claude auth login
+hermes config set plugins.entries.claude-subscription-directsdk-experimental.settings.extra_usage stop
+hermes config set plugins.entries.claude-subscription-directsdk-experimental.settings.extra_usage_reserve_percent 80
+```
+
+Sign in with your subscription account and turn off extra usage in Claude account
+settings. Keep Hermes's main provider set to PirateMap. Enable this router backend:
+
+```yaml
+claude_subscription:
+  adapter: claude_code
+  enabled: true
+  subscription: true
+  quota: claude_code
+  unknown_quota: skip
+  token_limit_policy: unknown_quota
+  daily_token_limit: 500000
+```
+
+The example policy supplies `haiku-claude`, `sonnet-claude`, and `opus-claude` routes.
+Verify model access with the account's picker; model IDs differ from OpenRouter IDs.
+Place these routes before the paid fallback in the categories you want to use them.
+The classifier remains a separate configured route (OpenRouter by default).
+
+Before each inference, the bridge asks Claude Code for quota without an LLM call.
+It refuses unknown quota, a window at the configured reserve threshold, or extra
+usage that is enabled/unknown. This intentionally refuses even an under-quota
+account with extra usage enabled. It never reads or copies Claude credentials,
+impersonates a native app, or enables paid overage. Anthropic controls eligibility
+and billing; if subscription access is refused, PirateMap uses your next eligible
+route within the normal paid budget. Native list-price estimates are not added to
+paid accounting for this subscription backend.
+
+For a hardened systemd service, allow Claude Code to write its login/cache directory
+(`ReadWritePaths=%h/.claude`) in addition to the existing Hermes and router state
+directories. Login before starting the service. At most two Claude inference bridge
+processes run concurrently. The plugin's subprocess interface is experimental; test
+again after plugin/CLI updates. Unsupported tool-choice/response-format options fail
+over instead of being silently weakened. No replay occurs after streaming output.
 
 ## Budgets, quota reserves, and accounting
 

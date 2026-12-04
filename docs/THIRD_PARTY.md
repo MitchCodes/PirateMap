@@ -16,3 +16,10 @@ their respective licenses; installing PirateMap does not relicense them.
 PirateMap is independent and is not affiliated with, endorsed by, or sponsored by
 these projects or model providers. Account eligibility, usage terms, and billing
 remain controlled by the provider. No subscription credential is bundled.
+
+## Claude subscription integration
+
+The optional Claude bridge calls the separately installed NousResearch
+`claude-subscription-directsdk` Hermes plugin (MIT) and official Anthropic Claude
+Code CLI (its own terms). Neither is bundled. Claude Code owns credentials and
+refresh. The bridge relies on the plugin's experimental provider and usage APIs.

@@ -31,17 +31,19 @@ class Providers:
         self.catalog = {}
         self.catalog_time = 0
         self.quota_lock = asyncio.Lock()
+        self.claude_inflight = asyncio.Semaphore(2)
 
     async def close(self):
         await self.http.aclose()
 
-    async def bridge(self, action, body=None):
+    async def bridge(self, action, body=None, adapter="codex"):
         if not self.config.hermes_python:
             raise UpstreamError(503, "hermes_runtime_unconfigured")
         env = {**os.environ, "HERMES_HOME": self.config.hermes_home,
                "ROUTER_HERMES_SOURCE": self.config.hermes_source}
+        script = "claude_bridge.py" if adapter == "claude_code" else "hermes_bridge.py"
         proc = await asyncio.create_subprocess_exec(
-            self.config.hermes_python, "-u", str(Path(__file__).with_name("hermes_bridge.py")), action,
+            self.config.hermes_python, "-u", str(Path(__file__).with_name(script)), action,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             env=env, limit=16 * 1024 * 1024)
         try:
@@ -56,17 +58,25 @@ class Providers:
                 if "error" in packet:
                     local = packet["error"].get("type") in {"ModuleNotFoundError", "ImportError", "FileNotFoundError", "TypeError", "AttributeError"}
                     raise UpstreamError(503 if local else packet["error"].get("status") or 502,
-                                        "codex_runtime_error" if local else "codex_error")
+                                        adapter + ("_runtime_error" if local else "_error"))
                 yield packet
             if await proc.wait() != 0:
-                raise UpstreamError(502, "codex_process_error")
+                raise UpstreamError(502, adapter + "_process_error")
         finally:
             if proc.returncode is None:
-                proc.kill()
+                if adapter == "claude_code":
+                    proc.terminate()
+                    try:
+                        await asyncio.wait_for(proc.wait(), timeout=5)
+                    except TimeoutError:
+                        proc.kill()
+                else:
+                    proc.kill()
             await proc.wait()
 
     async def quota(self, backend):
-        if self.config.backends[backend].quota != "codex":
+        adapter = self.config.backends[backend].quota
+        if adapter not in ("codex", "claude_code"):
             return None
         async with self.quota_lock:
             old = self.quotas.get(backend)
@@ -74,7 +84,7 @@ class Providers:
                 return old[1]
             try:
                 async with asyncio.timeout(25):
-                    packets = [x async for x in self.bridge("quota")]
+                    packets = [x async for x in self.bridge("quota", adapter=adapter)]
                 windows = packets[0].get("windows", []) if packets else []
                 values = [float(w["used_percent"]) for w in windows if isinstance(w.get("used_percent"), (int, float))]
                 result = max(values) if values else None
@@ -107,6 +117,13 @@ class Providers:
         route = self.config.routes[route_name]
         backend = self.config.backends[route.backend]
         payload = {**compatible_payload(route.model, payload), "model": route.model, "stream": True}
+        if backend.adapter == "claude_code":
+            payload['_piratemap_quota_threshold'] = 100 - self.config.limits.subscription_reserve_percent
+            async with self.claude_inflight:
+                async for packet in self.bridge("complete", payload, adapter="claude_code"):
+                    if "chunk" in packet:
+                        yield packet["chunk"]
+            return
         if backend.adapter == "codex":
             async for packet in self.bridge("complete", payload):
                 if "chunk" in packet:

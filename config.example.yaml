@@ -50,12 +50,12 @@ backends:
     daily_token_limit: 100000
     unknown_quota: local_budget
   claude_subscription:
-    adapter: openai
-    enabled: false  # Requires a verified subscription-compatible gateway.
+    adapter: claude_code
+    enabled: false  # Install Hermes' Claude Subscription DirectSDK plugin and log in.
     subscription: true
-    base_url: http://127.0.0.1:4001/v1
-    key_env: CLAUDE_GATEWAY_KEY
-    daily_token_limit: 100000
+    quota: claude_code
+    token_limit_policy: unknown_quota
+    daily_token_limit: 500000
     unknown_quota: skip
 
 routes:
@@ -91,9 +91,19 @@ routes:
     efforts: [low, medium, high]
   haiku-claude:
     backend: claude_subscription
-    model: claude-haiku-5.5
+    model: claude-haiku-5-5[1m]
     vision: true
     efforts: [low, medium, high]
+  sonnet-claude:
+    backend: claude_subscription
+    model: claude-sonnet-5-5[1m]
+    vision: true
+    efforts: [low, medium, high]
+  opus-claude:
+    backend: claude_subscription
+    model: claude-opus-5-5[1m]
+    vision: true
+    efforts: [low, medium, high, max]
   classifier-paid:
     backend: openrouter
     model: openai/gpt-6-luna
@@ -145,23 +155,23 @@ categories:
   simple:
     description: Straightforward factual question, greeting, or brief everyday answer.
     effort: low
-    routes: [luna-sub, luna-copilot, luna-paid]
+    routes: [luna-sub, luna-copilot, haiku-claude, luna-paid]
   technical:
     description: Explain a technical concept or answer a question requiring moderate reasoning.
     effort: medium
-    routes: [luna-sub, luna-copilot, luna-paid]
+    routes: [luna-sub, luna-copilot, haiku-claude, luna-paid]
   research:
     description: Research information online, compare sources, or gather current facts using web tools.
     effort: medium
-    routes: [deepseek-paid]
+    routes: [sonnet-claude, deepseek-paid]
   script:
     description: Write or fix a small script or an ordinary programming task.
     effort: medium
-    routes: [deepseek-paid]
+    routes: [sonnet-claude, deepseek-paid]
   kubernetes:
     description: Investigate Kubernetes, container orchestration, or a distributed infrastructure failure.
     effort: high
-    routes: [deepseek-paid]
+    routes: [sonnet-claude, deepseek-paid]
   screenshot:
     description: Understand a screenshot, chart, photograph, or other image.
     effort: low
@@ -169,18 +179,18 @@ categories:
   logs:
     description: Routine scheduled server log review. Select explicitly as piratemap/logs for cron jobs.
     effort: low
-    routes: [oss-paid]
+    routes: [haiku-claude, oss-paid]
     classifier: false
   feature:
     description: Implement a complex coding feature spanning components, architecture, or multiple files.
     effort: high
-    routes: [sol-sub, sol-copilot, sol-paid]
+    routes: [sol-sub, sol-copilot, sonnet-claude, sol-paid]
   difficult_bug:
     description: Diagnose a difficult software bug, intermittent failure, race condition, or persistent defect.
     effort: high
-    routes: [sol-sub, sol-copilot, sol-paid]
+    routes: [sol-sub, sol-copilot, sonnet-claude, sol-paid]
   escalation:
     description: The conversation explicitly reports that a strong model repeatedly failed the same task; use the most capable available model. Do not choose merely because a task is difficult.
     effort: high
-    routes: [astra-sub, astra-paid]
+    routes: [astra-sub, opus-claude, astra-paid]
     classifier: true

@@ -1,6 +1,6 @@
 # Security
 
-PirateMap 0.2.x is an early public preview, intended for a single trusted operator.
+PirateMap 0.3.x is an early public preview, intended for a single trusted operator.
 Bind to loopback by default. The bearer key grants inference, status, preview, and
 outcome-reporting access; there is no separate administrator role or multi-tenant
 isolation. Use TLS and access controls if deliberately exposing it elsewhere.

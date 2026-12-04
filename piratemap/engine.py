@@ -302,7 +302,7 @@ def aggregate(chunks):
             for key in ("content", "reasoning_content", "reasoning"):
                 if delta.get(key):
                     message[key] = message.get(key, "") + delta[key]
-            for detail in delta.get("reasoning_details", []):
+            for detail in delta.get("reasoning_details") or []:
                 key = (detail.get("index", 0), detail.get("type", ""))
                 target = reasoning_details.setdefault(key, {})
                 for name, value in detail.items():
@@ -310,7 +310,7 @@ def aggregate(chunks):
                         target[name] = target.get(name, "") + value
                     else:
                         target[name] = value
-            for call in delta.get("tool_calls", []):
+            for call in delta.get("tool_calls") or []:
                 target = calls.setdefault(call["index"], {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
                 if call.get("id"):
                     target["id"] = call["id"]

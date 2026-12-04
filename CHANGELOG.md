@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — Claude subscription adapter
+
+- Optional `claude_code` adapter delegates inference and quota to Hermes' official
+  Claude Subscription DirectSDK plugin and the user's signed-in Claude Code CLI.
+- No credential copying or API-key substitution; extra usage enabled/unknown and
+  quota unavailable/reserve reached refuse before inference.
+- Haiku, Sonnet, and Opus example routes precede paid fallbacks when enabled.
+- Two concurrent Claude inference bridges; graceful cancellation lets the plugin
+  reap its native child processes. Tool replay carriers and reported usage survive
+  the OpenAI-compatible response path, including nullable native stream fields.
+
 ## 0.2.1 — Provider compatibility and subscription reservations
 
 - Preserve configured Python symlinks so the Codex bridge runs inside Hermes's
@@ -39,6 +50,6 @@
 - Turn affinity, explicit outcome reporting, and controlled model escalation.
 - Source and wheel packaging, tests, CI, and operator documentation.
 
-This is an early public preview. Direct Claude Pro subscription integration and the
-TypeSafe/Jev decision protocol are not implemented. Provider limits and billing may
+This is an early public preview. Claude subscription support is experimental and the
+TypeSafe/Jev decision protocol is not implemented. Provider limits and billing may
 differ from local estimates. See README for supported integrations and limitations.
