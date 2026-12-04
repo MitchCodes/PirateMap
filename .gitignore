@@ -1,0 +1,34 @@
+# Local credentials, policies, and runtime data
+.env
+.env.*
+!.env.example
+config.yaml
+config.local.*
+*.local.yaml
+state/
+backups/
+auth.json
+access-token
+*.pem
+*.key
+*.sqlite3*
+*.db
+*.log
+verification.json
+# Python and build products
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.coverage*
+htmlcov/
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

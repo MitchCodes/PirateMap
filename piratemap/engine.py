@@ -1,0 +1,291 @@
+import asyncio
+import hashlib
+import json
+import math
+import os
+import re
+import time
+from functools import lru_cache
+from dataclasses import dataclass
+from .providers import UpstreamError
+from .state import BudgetExceeded
+
+
+class RoutingError(Exception):
+    def __init__(self, message, status=503):
+        super().__init__(message)
+        self.status = status
+
+
+def session_key(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:32] if value else ""
+
+
+def text_content(message):
+    content = message.get("content") or ""
+    if isinstance(content, str):
+        return content
+    return "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+
+
+def has_image(body):
+    return any(p.get("type") in ("image_url", "input_image") for m in body["messages"]
+               if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict))
+
+
+def input_bound(body):
+    # UTF-8 bytes upper-bound normal text tokens; add a conservative image allowance.
+    total = len(json.dumps({k: body[k] for k in ("messages", "tools") if k in body}, ensure_ascii=False).encode()) + 256
+    images = sum(p.get("type") in ("image_url", "input_image") for m in body["messages"]
+                 if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict))
+    return total + images * 20000
+
+
+@lru_cache(maxsize=1)
+def tokenizer():
+    import tiktoken
+    return tiktoken.get_encoding("o200k_base")
+
+
+def context_estimate(body):
+    # Context estimate is separate from the stricter byte-based spend reservation.
+    data = json.dumps({k: body[k] for k in ("messages", "tools") if k in body}, ensure_ascii=False)
+    return math.ceil(len(tokenizer().encode(data, disallowed_special=())) * 1.4) + (20000 if has_image(body) else 256)
+
+
+@dataclass
+class Decision:
+    category: str
+    reason: str
+    session: str
+    turn_hash: str
+
+
+class Engine:
+    def __init__(self, config, state, providers):
+        self.config, self.state, self.providers = config, state, providers
+        self.cooldowns = {}
+        self.inflight = asyncio.Semaphore(8)
+
+    async def choose(self, body, session="", classify=True):
+        c = self.config
+        user = next((m for m in reversed(body["messages"]) if m["role"] == "user"), {})
+        turn_hash = hashlib.sha256(json.dumps(user, sort_keys=True).encode()).hexdigest()
+        explicit = body.get("model", "piratemap-auto")
+        if explicit == "piratemap-auto":
+            explicit = "hermes-auto"
+        elif explicit.startswith("piratemap/"):
+            explicit = "hermes/" + explicit[len("piratemap/"):]
+        old = self.state.session(session) if session else None
+        if explicit != "hermes-auto":
+            if not explicit.startswith("hermes/") or explicit[7:] not in c.categories:
+                raise RoutingError("Unknown model alias; use /v1/models", 400)
+            name, reason = explicit[7:], "manual_category"
+        elif old and old["failures"] >= c.limits.escalation_after_failures:
+            name, reason = c.escalation_category, "reported_failures"
+        elif has_image({"messages": [user]}):
+            name, reason = c.image_category, "image_capability_rule"
+        elif old and old["turn_hash"] == turn_hash:
+            name, reason = old["category"], "tool_sequence_affinity"
+        else:
+            name, reason = await self.classify(body, classify)
+        return Decision(name, reason, session, turn_hash)
+
+    async def classify(self, body, use_model=True):
+        c = self.config
+        latest = next((text_content(m) for m in reversed(body["messages"]) if m["role"] == "user"), "")
+        # Explicit administrator rules precede the classifier, not untrusted tool output.
+        for name, cat in sorted(c.categories.items(), key=lambda pair: pair[1].priority, reverse=True):
+            if any(re.search(r"\b" + re.escape(word) + r"\b", latest, re.I) for word in cat.keywords):
+                return name, "configured_keyword_rule"
+        if not use_model or c.classifier.mode == "rules":
+            return c.default_category, "rules_default"
+        choices = {k: v.description for k, v in c.categories.items() if v.classifier}
+        context = [{"role": m["role"], "text": text_content(m)} for m in body["messages"]
+                   if m["role"] in ("user", "assistant")][-5:]
+        bounded = json.dumps(context, ensure_ascii=False)[-c.classifier.context_chars:]
+        payload = {"messages": [
+            {"role": "system", "content": c.classifier.instructions +
+             '\nReturn JSON only: {"category":"one category","confidence":0.0}.\nCategories:\n' + json.dumps(choices)},
+            {"role": "user", "content": bounded}],
+            "max_tokens": c.classifier.max_output_tokens, "response_format": {"type": "json_object"}}
+        reservation = None
+        route_name = c.classifier.route
+        try:
+            async with asyncio.timeout(c.classifier.timeout_seconds):
+                await self.providers.refresh_catalog()
+                reservation, payload = await self.prepare(route_name, payload, "classifier", "", "classifier")
+                chunks = self.providers.chunks(route_name, payload)
+                result, usage = "", None
+                try:
+                    async for item in chunks:
+                        if item.get("usage"):
+                            usage = item["usage"]
+                        for choice in item.get("choices", []):
+                            result += choice.get("delta", {}).get("content") or ""
+                finally:
+                    await chunks.aclose()
+                self.settle(reservation, route_name, usage, "ok")
+                reservation = None
+                answer = json.loads(result)
+                if not isinstance(answer, dict):
+                    raise ValueError("Classifier must return an object")
+                if answer.get("category") in choices and c.classifier.confidence_threshold <= float(answer.get("confidence", 0)) <= 1:
+                    return answer["category"], "decision_model"
+        except (UpstreamError, RoutingError, BudgetExceeded, TimeoutError, ValueError, TypeError):
+            pass
+        finally:
+            if reservation:
+                self.state.finish(reservation, "classifier_failed_usage_unknown")
+        return c.default_category, "classifier_unavailable_or_uncertain"
+
+    async def prepare(self, route_name, body, category, session, reason):
+        cfg = self.config
+        route = cfg.routes[route_name]
+        backend = cfg.backends[route.backend]
+        if not backend.enabled:
+            raise RoutingError("backend_disabled")
+        if self.cooldowns.get(route_name, 0) > time.time():
+            raise RoutingError("route_cooling_down")
+        if backend.adapter == "openai" and backend.key_env and not os.environ.get(backend.key_env):
+            raise RoutingError("credential_missing")
+        if has_image(body) and not route.vision:
+            raise RoutingError("vision_not_supported")
+        if body.get("tools") and not route.tools:
+            raise RoutingError("tools_not_supported")
+        in_tokens = input_bound(body)
+        if context_estimate(body) > route.max_input_tokens:
+            raise RoutingError("conservative_context_bound_exceeded")
+        output_limit = min(body.get("max_tokens") or body.get("max_completion_tokens") or cfg.limits.max_output_tokens,
+                           cfg.limits.max_output_tokens)
+        payload = {k: v for k, v in body.items() if k in {
+            "messages", "tools", "tool_choice", "parallel_tool_calls", "temperature", "top_p", "stop", "seed", "response_format"}}
+        payload["max_tokens"] = output_limit
+        effort = cfg.categories[category].effort if category in cfg.categories else None
+        if effort is not None and route.efforts:
+            if effort not in route.efforts:
+                raise RoutingError("configured_effort_not_supported")
+            payload["reasoning_effort"] = effort
+        dollars = 0
+        if backend.subscription:
+            used = await self.providers.quota(route.backend)
+            if used is not None and used >= 100 - cfg.limits.subscription_reserve_percent:
+                raise RoutingError("subscription_reserve_reached")
+            if used is None and backend.unknown_quota == "skip":
+                raise RoutingError("subscription_quota_unknown")
+        else:
+            inp, out = self.providers.prices(route_name)
+            if inp <= 0 or out <= 0:
+                raise RoutingError("paid_route_prices_unknown")
+            # Extra margin covers rounding and catalog changes. These are local spend guards,
+            # not a substitute for the provider's hard account/key credit cap.
+            dollars = (in_tokens * inp + output_limit * out) / 1e6 * 1.10
+        ident = self.state.reserve(route.backend, route_name, category, session, dollars,
+                                   in_tokens + output_limit, cfg.limits,
+                                   backend.daily_token_limit if backend.subscription else None, reason)
+        return ident, payload
+
+    def settle(self, ident, route_name, usage, status):
+        if not usage:
+            self.state.finish(ident, status + "_usage_unknown")
+            return
+        tokens = usage.get("total_tokens")
+        if tokens is None and "prompt_tokens" in usage and "completion_tokens" in usage:
+            tokens = usage["prompt_tokens"] + usage["completion_tokens"]
+        if not isinstance(tokens, int) or tokens < 0:
+            tokens = None
+        route = self.config.routes[route_name]
+        cost = 0 if self.config.backends[route.backend].subscription else usage.get("cost")
+        if cost is None and "prompt_tokens" in usage and "completion_tokens" in usage:
+            inp, out = self.providers.prices(route_name)
+            cost = (usage["prompt_tokens"] * inp + usage["completion_tokens"] * out) / 1e6
+        if cost is not None and (not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0):
+            cost = None
+        self.state.finish(ident, status, cost, tokens)
+
+    async def start(self, body, decision):
+        await self.providers.refresh_catalog()
+        cfg = self.config
+        routes = cfg.categories[decision.category].routes
+        # Stable sort preserves administrator order within subscription / paid groups.
+        routes = sorted(routes, key=lambda r: not cfg.backends[cfg.routes[r].backend].subscription)
+        reasons = []
+        for route in routes:
+            ident, stream = None, None
+            try:
+                ident, payload = await self.prepare(route, body, decision.category, decision.session, decision.reason)
+                stream = self.providers.chunks(route, payload)
+                first = await anext(stream)
+                self.state.pin(decision.session, decision.category, decision.turn_hash, cfg.limits.session_ttl_seconds)
+                return route, ident, self.track(stream, first, ident, route)
+            except (RoutingError, BudgetExceeded) as exc:
+                reasons.append(f"{route}: {exc}")
+            except (UpstreamError, StopAsyncIteration) as exc:
+                status = exc.status if isinstance(exc, UpstreamError) else 502
+                if ident:
+                    if status in (400, 401, 403, 404, 429):
+                        self.state.finish(ident, "rejected", 0, 0)
+                    else:
+                        self.state.finish(ident, "upstream_failed_usage_unknown")
+                self.cooldowns[route] = time.time() + cfg.limits.cooldown_seconds
+                reasons.append(f"{route}: upstream_{status}")
+            except BaseException:
+                if ident:
+                    self.state.finish(ident, "interrupted_usage_unknown")
+                if stream:
+                    await stream.aclose()
+                raise
+            if stream:
+                await stream.aclose()
+        raise RoutingError("No eligible route. " + "; ".join(reasons))
+
+    async def track(self, stream, first, ident, route):
+        usage, status = None, "interrupted"
+        try:
+            if first.get("usage"):
+                usage = first["usage"]
+            yield first
+            async for chunk in stream:
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+                yield chunk
+            status = "ok"
+        finally:
+            await stream.aclose()
+            self.settle(ident, route, usage, status)
+
+
+def aggregate(chunks):
+    message, calls, usage, finish, last = {"role": "assistant", "content": ""}, {}, None, None, {}
+    reasoning_details = {}
+    for chunk in chunks:
+        last = chunk
+        usage = chunk.get("usage") or usage
+        for choice in chunk.get("choices", []):
+            delta = choice.get("delta") or {}
+            for key in ("content", "reasoning_content", "reasoning"):
+                if delta.get(key):
+                    message[key] = message.get(key, "") + delta[key]
+            for detail in delta.get("reasoning_details", []):
+                key = (detail.get("index", 0), detail.get("type", ""))
+                target = reasoning_details.setdefault(key, {})
+                for name, value in detail.items():
+                    if name in ("text", "summary", "data") and isinstance(value, str):
+                        target[name] = target.get(name, "") + value
+                    else:
+                        target[name] = value
+            for call in delta.get("tool_calls", []):
+                target = calls.setdefault(call["index"], {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                if call.get("id"):
+                    target["id"] = call["id"]
+                for key in ("name", "arguments"):
+                    target["function"][key] += (call.get("function") or {}).get(key, "")
+            finish = choice.get("finish_reason") or finish
+    if calls:
+        message["tool_calls"] = [calls[k] for k in sorted(calls)]
+        if not message["content"]:
+            message["content"] = None
+    if reasoning_details:
+        message["reasoning_details"] = list(reasoning_details.values())
+    return {"id": last.get("id", "router"), "object": "chat.completion", "created": last.get("created", int(time.time())),
+            "model": last.get("model"), "choices": [{"index": 0, "message": message, "finish_reason": finish}], "usage": usage}

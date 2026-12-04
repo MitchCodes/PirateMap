@@ -1,0 +1,36 @@
+[project]
+name = "piratemap-router"
+version = "0.1.0"
+description = "Local policy router for Hermes with configurable categories and subscription reserves"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "PirateMap contributors"}]
+keywords = ["llm", "routing", "hermes", "openrouter", "model-router"]
+classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Operating System :: OS Independent", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "httpx>=0.27,<1", "pydantic>=2.10,<3", "PyYAML>=6,<7", "python-dotenv>=1,<2", "tiktoken>=0.8,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2"]
+copilot = ["litellm==1.112.1"]
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "build>=1,<2", "twine>=6,<7"]
+
+[project.scripts]
+piratemap = "piratemap.cli:main"
+piratemap-copilot-login = "piratemap.copilot_login:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["piratemap*"]
+
+[tool.setuptools.package-data]
+piratemap = ["templates/*.yaml", "templates/.env.example"]

@@ -1,0 +1,20 @@
+# Copy to ~/.config/systemd/user/piratemap.service.
+# This example assumes installation in ~/PirateMap with a .venv in that folder.
+[Unit]
+Description=PirateMap model routing service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/PirateMap
+ExecStart=%h/PirateMap/.venv/bin/piratemap --config %h/PirateMap/config.yaml serve
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=default.target

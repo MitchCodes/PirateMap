@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">PirateMap</title>
+  <desc id="desc">A gold compass and dotted route across a navy chart. Chart a course to the right model.</desc>
+  <rect width="1200" height="320" rx="24" fill="#101f2c"/>
+  <defs><pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#d5e5e5" stroke-opacity=".06"/></pattern></defs>
+  <rect width="1200" height="320" rx="24" fill="url(#grid)"/>
+  <path d="M84 248C180 220 260 282 330 238S440 225 498 252 622 270 688 240 798 220 872 251 1035 268 1110 220" stroke="#5ccabb" stroke-width="3" stroke-dasharray="4 12" fill="none" opacity=".55"/>
+  <g transform="translate(156 146)">
+    <circle r="72" fill="#152c3c" stroke="#e5b762" stroke-width="3"/>
+    <circle r="57" fill="none" stroke="#e5b762" stroke-opacity=".3"/>
+    <path d="M0-92V-77M0 77V92M-92 0H-77M77 0H92" stroke="#e5b762" stroke-width="3"/>
+    <path d="M29-53L13 13-29 53-13-13Z" fill="#e5b762"/>
+    <path d="M29-53L13 13-13-13Z" fill="#fff0c3"/>
+    <circle r="7" fill="#101f2c"/>
+  </g>
+  <text x="280" y="150" font-family="Segoe UI,Arial,sans-serif" font-size="76" font-weight="700" letter-spacing="-3" fill="#fff2d5">PirateMap</text>
+  <text x="284" y="194" font-family="Segoe UI,Arial,sans-serif" font-size="23" fill="#a7c4c8">Chart a course to the right model.</text>
+  <text x="284" y="232" font-family="Segoe UI,Arial,sans-serif" font-size="14" letter-spacing="3" fill="#e5b762">YOUR RULES  /  YOUR MODELS  /  YOUR BUDGET</text>
+  <g transform="translate(1056 130)" stroke="#e5b762" stroke-width="4" stroke-linecap="round"><path d="M-12-12L12 12M12-12L-12 12"/></g>
+</svg>

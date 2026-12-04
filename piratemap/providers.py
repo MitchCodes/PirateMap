@@ -1,0 +1,151 @@
+import asyncio
+import json
+import os
+from pathlib import Path
+import time
+import httpx
+
+
+class UpstreamError(Exception):
+    def __init__(self, status=502, code="upstream_error"):
+        self.status, self.code = status, code
+        super().__init__(code)
+
+
+class Providers:
+    def __init__(self, config):
+        self.config = config
+        self.http = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15), follow_redirects=False)
+        self.quotas = {}
+        self.catalog = {}
+        self.catalog_time = 0
+        self.quota_lock = asyncio.Lock()
+
+    async def close(self):
+        await self.http.aclose()
+
+    async def bridge(self, action, body=None):
+        if not self.config.hermes_python:
+            raise UpstreamError(503, "hermes_runtime_unconfigured")
+        env = {**os.environ, "HERMES_HOME": self.config.hermes_home,
+               "ROUTER_HERMES_SOURCE": self.config.hermes_source}
+        proc = await asyncio.create_subprocess_exec(
+            self.config.hermes_python, "-u", str(Path(__file__).with_name("hermes_bridge.py")), action,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            env=env, limit=16 * 1024 * 1024)
+        try:
+            proc.stdin.write(json.dumps(body or {}).encode() + b"\n")
+            await proc.stdin.drain()
+            proc.stdin.close()
+            while line := await asyncio.wait_for(proc.stdout.readline(), timeout=200):
+                try:
+                    packet = json.loads(line)
+                except ValueError:
+                    continue  # Hermes' optional startup notices are not protocol frames.
+                if "error" in packet:
+                    raise UpstreamError(packet["error"].get("status") or 502, "codex_error")
+                yield packet
+            if await proc.wait() != 0:
+                raise UpstreamError(502, "codex_process_error")
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.wait()
+
+    async def quota(self, backend):
+        if self.config.backends[backend].quota != "codex":
+            return None
+        async with self.quota_lock:
+            old = self.quotas.get(backend)
+            if old and time.time() - old[0] < self.config.limits.quota_cache_seconds:
+                return old[1]
+            try:
+                async with asyncio.timeout(25):
+                    packets = [x async for x in self.bridge("quota")]
+                windows = packets[0].get("windows", []) if packets else []
+                values = [float(w["used_percent"]) for w in windows if isinstance(w.get("used_percent"), (int, float))]
+                result = max(values) if values else None
+            except (UpstreamError, TimeoutError):
+                result = None
+            self.quotas[backend] = (time.time(), result)
+            return result
+
+    async def refresh_catalog(self):
+        if time.time() - self.catalog_time < 3600:
+            return
+        try:
+            r = await self.http.get("https://openrouter.ai/api/v1/models", timeout=15)
+            r.raise_for_status()
+            self.catalog = {m["id"]: m for m in r.json()["data"]}
+            self.catalog_time = time.time()
+        except (httpx.HTTPError, ValueError, KeyError):
+            pass
+
+    def prices(self, route):
+        r = self.config.routes[route]
+        if "openrouter.ai" in self.config.backends[r.backend].base_url and r.model in self.catalog:
+            pricing = self.catalog[r.model].get("pricing", {})
+            rows = [pricing, *pricing.get("overrides", [])]
+            return (max(float(x.get("prompt", 0)) for x in rows) * 1e6,
+                    max(float(x.get("completion", 0)) for x in rows) * 1e6)
+        return r.input_per_million, r.output_per_million
+
+    async def chunks(self, route_name, payload):
+        route = self.config.routes[route_name]
+        backend = self.config.backends[route.backend]
+        payload = {**payload, "model": route.model, "stream": True}
+        if backend.adapter == "codex":
+            async for packet in self.bridge("complete", payload):
+                if "chunk" in packet:
+                    yield packet["chunk"]
+            return
+        if backend.adapter == "litellm":
+            # Only the free SDK's provider adapter is used; routing remains our code.
+            import litellm
+            litellm.telemetry = False
+            try:
+                stream = await litellm.acompletion(**payload, num_retries=0)
+                try:
+                    async for item in stream:
+                        yield item.model_dump(exclude_none=True)
+                finally:
+                    close = getattr(stream, "aclose", None)
+                    if close:
+                        await close()
+            except Exception as exc:
+                raise UpstreamError(getattr(exc, "status_code", 502) or 502, "sdk_provider_error") from None
+            return
+        key = os.environ.get(backend.key_env, "")
+        if backend.key_env and not key:
+            raise UpstreamError(503, "missing_credential")
+        payload["stream_options"] = {"include_usage": True}
+        if "openrouter.ai" in backend.base_url:
+            # Require real parameter support and disable upstream opaque model fallbacks.
+            payload["provider"] = {"require_parameters": True}
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        done = False
+        try:
+            async with self.http.stream("POST", backend.base_url.rstrip("/") + "/chat/completions", json=payload, headers=headers) as resp:
+                if resp.status_code != 200:
+                    await resp.aread()
+                    raise UpstreamError(resp.status_code)
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        done = True
+                        break
+                    if not data:
+                        continue
+                    try:
+                        item = json.loads(data)
+                    except ValueError:
+                        raise UpstreamError(502, "malformed_upstream_stream") from None
+                    if "error" in item:
+                        raise UpstreamError(502, "upstream_stream_error")
+                    yield item
+            if not done:
+                raise UpstreamError(502, "incomplete_upstream_stream")
+        except httpx.HTTPError:
+            raise UpstreamError(502, "upstream_network_error") from None
