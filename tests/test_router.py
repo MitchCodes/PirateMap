@@ -7,6 +7,7 @@ from piratemap.config import load_config
 from piratemap.state import State, BudgetExceeded
 from piratemap.engine import Engine, RoutingError, aggregate, session_key
 from piratemap.providers import UpstreamError
+from piratemap.providers import compatible_payload
 from piratemap.app import create_app
 
 
@@ -90,6 +91,50 @@ async def test_local_token_limit_with_unknown_quota(setup):
     p.used = None
     cfg.backends["chatgpt"].daily_token_limit = 1
     assert (await run(engine))[0] == "luna-paid"
+
+
+async def test_measured_quota_policy_uses_local_cap_only_when_unknown(setup):
+    cfg, state, p, engine = setup
+    backend = cfg.backends['chatgpt']
+    backend.daily_token_limit = 1
+    backend.token_limit_policy = 'unknown_quota'
+    assert (await run(engine))[0] == 'luna-sub'
+    p.used = 80
+    assert (await run(engine))[0] == 'luna-paid'
+    p.used = None
+    assert (await run(engine))[0] == 'luna-paid'
+
+
+async def test_subscription_reserves_token_estimate_paid_keeps_byte_bound(setup):
+    from piratemap.engine import context_estimate, input_bound
+    cfg, state, p, engine = setup
+    body = {**BODY, 'messages': [{'role': 'user', 'content': 'hello world ' * 1000}]}
+    ident, payload = await engine.prepare('luna-sub', body, 'simple', '', 'test')
+    reserved = state.db.execute('SELECT tokens FROM calls WHERE id=?', (ident,)).fetchone()[0]
+    assert reserved == context_estimate(body) + body['max_tokens']
+    assert reserved < input_bound(body)
+    ident, _ = await engine.prepare('luna-paid', body, 'simple', '', 'test')
+    assert state.db.execute('SELECT tokens FROM calls WHERE id=?', (ident,)).fetchone()[0] == input_bound(body) + body['max_tokens']
+
+
+@pytest.mark.parametrize('status', [400, 404, 422])
+async def test_request_rejection_does_not_poison_route(setup, status):
+    cfg, state, p, engine = setup
+    p.errors['luna-sub'] = status
+    assert (await run(engine))[0] == 'luna-paid'
+    assert 'luna-sub' not in engine.cooldowns
+    p.errors.clear()
+    assert (await run(engine))[0] == 'luna-sub'
+
+
+@pytest.mark.parametrize('model', ['gpt-6-luna', 'github_copilot/gpt-6-luna', 'openai/gpt-6.2-sol', 'openai/gpt-5.4'])
+def test_reasoning_gpt_approval_payload_normalizes_sampling(model):
+    body = {'temperature': 0, 'top_p': 0.5, 'reasoning_effort': 'medium', 'max_tokens': 16}
+    normalized = compatible_payload(model, body)
+    assert normalized == {'reasoning_effort': 'medium', 'max_tokens': 16}
+    assert body['temperature'] == 0
+    assert compatible_payload(model, {**body, 'reasoning_effort': 'none'})['temperature'] == 0
+    assert compatible_payload('anthropic/claude-haiku-5.5', body) == body
 
 
 async def test_paid_disabled_stops_before_call(setup):

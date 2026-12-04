@@ -16,6 +16,7 @@ class Backend(Strict):
     key_env: str = ""
     quota: Literal["codex", "unknown"] = "unknown"
     daily_token_limit: int = Field(default=500000, gt=0)
+    token_limit_policy: Literal["always", "unknown_quota"] = "always"
     unknown_quota: Literal["local_budget", "skip"] = "local_budget"
 
 
@@ -105,5 +106,7 @@ def load_config(path: str) -> Config:
             resolved = Path(value).expanduser()
             if not resolved.is_absolute():
                 resolved = config_path.parent / resolved
-            setattr(config, field, str(resolved.resolve()))
+            # Resolving a venv's python symlink loses its site-packages. Keep the
+            # executable (and managed source/home symlinks) at the configured path.
+            setattr(config, field, str(resolved.absolute()))
     return config

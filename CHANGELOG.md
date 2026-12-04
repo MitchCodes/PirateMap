@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 — Provider compatibility and subscription reservations
+
+- Preserve configured Python symlinks so the Codex bridge runs inside Hermes's
+  virtual environment, including its dependencies and quota probe.
+- Omit temperature/top-p for reasoning-enabled GPT-5/6 models, including requests
+  from Hermes auxiliary helpers that cannot see the model behind a router alias.
+- Request-specific 400/404/422 rejections no longer put a route into global cooldown.
+- Reserve subscription tokens using the existing tokenizer estimate plus its 40%
+  margin and output allowance; paid dollar reservations retain their byte bound.
+- Add optional backend `token_limit_policy: unknown_quota`: use the measured quota
+  reserve when available and the local daily token limit when quota is unavailable.
+  The default `always` retains both checks. Historical accounting is unchanged.
+
 ## 0.2.0 — Request routing and usage logs
 
 - Persistent request traces link classification, route skips, fallback attempts,

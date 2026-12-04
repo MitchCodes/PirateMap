@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.2.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.2.1 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -392,6 +392,22 @@ the local daily token allowance when the probe is unavailable; `skip` avoids it.
 Local token allowances count only requests passing through PirateMap, not usage in
 other apps. The default 500,000-token Codex and 100,000-token Copilot allowances are
 operator safeguards, not provider plan entitlements.
+
+By default, `token_limit_policy: always` also applies the local daily token cap
+when measured quota is available. To prioritize your measured ChatGPT allowance,
+set `token_limit_policy: unknown_quota` under `backends.chatgpt`: the 20% reserve
+still applies, and `daily_token_limit` becomes the fallback when the quota probe
+is unavailable. Keep `unknown_quota: local_budget` (or `skip` to fail closed).
+Copilot currently has no quota probe, so its local cap always applies.
+
+Subscription reservations use a tokenizer estimate with a 40% margin plus the
+output allowance, reconciled to reported usage afterward. Paid cost reservations
+keep the stricter byte bound. Neither setting resets earlier accounting.
+
+Hermes auxiliary requests can specify sampling parameters without knowing the
+model behind an alias. For GPT-5/6 routes with reasoning enabled, PirateMap omits
+`temperature` and `top_p` to use the model's supported defaults. Other models and
+explicit `reasoning_effort: none` retain those parameters.
 
 SQLite atomically reserves conservative cost before dispatch and reconciles reported
 usage afterward. OpenRouter catalog prices, including higher context bands, are

@@ -164,7 +164,8 @@ class Engine:
         if body.get("tools") and not route.tools:
             raise RoutingError("tools_not_supported")
         in_tokens = input_bound(body)
-        if context_estimate(body) > route.max_input_tokens:
+        context_tokens = context_estimate(body)
+        if context_tokens > route.max_input_tokens:
             raise RoutingError("conservative_context_bound_exceeded")
         output_limit = min(body.get("max_tokens") or body.get("max_completion_tokens") or cfg.limits.max_output_tokens,
                            cfg.limits.max_output_tokens)
@@ -177,12 +178,15 @@ class Engine:
                 raise RoutingError("configured_effort_not_supported")
             payload["reasoning_effort"] = effort
         dollars = 0
+        token_limit = None
         if backend.subscription:
             used = await self.providers.quota(route.backend)
             if used is not None and used >= 100 - cfg.limits.subscription_reserve_percent:
                 raise RoutingError("subscription_reserve_reached")
             if used is None and backend.unknown_quota == "skip":
                 raise RoutingError("subscription_quota_unknown")
+            if backend.token_limit_policy == "always" or used is None:
+                token_limit = backend.daily_token_limit
         else:
             inp, out = self.providers.prices(route_name)
             if inp <= 0 or out <= 0:
@@ -191,8 +195,8 @@ class Engine:
             # not a substitute for the provider's hard account/key credit cap.
             dollars = (in_tokens * inp + output_limit * out) / 1e6 * 1.10
         ident = self.state.reserve(route.backend, route_name, category, session, dollars,
-                                   in_tokens + output_limit, cfg.limits,
-                                   backend.daily_token_limit if backend.subscription else None, reason)
+                                   (context_tokens if backend.subscription else in_tokens) + output_limit,
+                                   cfg.limits, token_limit, reason)
         self.state.link_call(ident, request_id, route.model, payload.get("reasoning_effort"), input_estimate(body))
         return ident, payload
 
@@ -246,12 +250,15 @@ class Engine:
             except (UpstreamError, StopAsyncIteration) as exc:
                 status = exc.status if isinstance(exc, UpstreamError) else 502
                 if ident:
-                    if status in (400, 401, 403, 404, 429):
+                    if status in (400, 401, 403, 404, 422, 429):
                         self.state.finish(ident, "rejected", 0, 0)
                         self.state.record_usage(ident, reported_input=0, reported_output=0, reported_total=0, cost_source="rejected")
                     else:
                         self.state.finish(ident, "upstream_failed_usage_unknown")
-                self.cooldowns[route] = time.time() + cfg.limits.cooldown_seconds
+                # Bad request/parameter combinations do not make unrelated requests
+                # unhealthy. Keep cooldowns for auth, rate limits and service failures.
+                if status not in (400, 404, 422):
+                    self.cooldowns[route] = time.time() + cfg.limits.cooldown_seconds
                 reasons.append(f"{route}: upstream_{status}")
                 self.state.event(decision.request_id, "upstream_failed", route, f"http_{status}")
             except BaseException:

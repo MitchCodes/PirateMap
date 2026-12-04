@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 import time
 import httpx
@@ -10,6 +11,16 @@ class UpstreamError(Exception):
     def __init__(self, status=502, code="upstream_error"):
         self.status, self.code = status, code
         super().__init__(code)
+
+
+def compatible_payload(model, payload):
+    """GPT reasoning uses fixed sampling; aliases hide this from Hermes helpers."""
+    payload = dict(payload)
+    bare = model.rsplit("/", 1)[-1]
+    if re.match(r"gpt-(?:5|6)(?:[.-]|$)", bare) and payload.get("reasoning_effort") not in (None, "none"):
+        payload.pop("temperature", None)
+        payload.pop("top_p", None)
+    return payload
 
 
 class Providers:
@@ -43,7 +54,9 @@ class Providers:
                 except ValueError:
                     continue  # Hermes' optional startup notices are not protocol frames.
                 if "error" in packet:
-                    raise UpstreamError(packet["error"].get("status") or 502, "codex_error")
+                    local = packet["error"].get("type") in {"ModuleNotFoundError", "ImportError", "FileNotFoundError", "TypeError", "AttributeError"}
+                    raise UpstreamError(503 if local else packet["error"].get("status") or 502,
+                                        "codex_runtime_error" if local else "codex_error")
                 yield packet
             if await proc.wait() != 0:
                 raise UpstreamError(502, "codex_process_error")
@@ -93,7 +106,7 @@ class Providers:
     async def chunks(self, route_name, payload):
         route = self.config.routes[route_name]
         backend = self.config.backends[route.backend]
-        payload = {**payload, "model": route.model, "stream": True}
+        payload = {**compatible_payload(route.model, payload), "model": route.model, "stream": True}
         if backend.adapter == "codex":
             async for packet in self.bridge("complete", payload):
                 if "chunk" in packet:

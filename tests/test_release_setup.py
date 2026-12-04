@@ -5,10 +5,28 @@ import subprocess
 import sys
 import pytest
 import httpx
+import yaml
 from piratemap.cli import initialize
 from piratemap.config import load_config
 from piratemap.app import create_app
 from piratemap import __version__
+
+
+def test_config_preserves_virtualenv_python_symlink(tmp_path):
+    initialize(tmp_path)
+    executable = tmp_path / 'venv' / 'bin' / 'python'
+    executable.parent.mkdir(parents=True)
+    try:
+        executable.symlink_to(sys.executable)
+    except OSError:
+        pytest.skip('Symlink creation unavailable')
+    path = tmp_path / 'config.yaml'
+    data = yaml.safe_load(path.read_text())
+    data['hermes_python'] = 'venv/bin/python'
+    path.write_text(yaml.safe_dump(data))
+    cfg = load_config(str(path))
+    assert cfg.hermes_python == str(executable)
+    assert Path(cfg.hermes_python).is_symlink()
 
 
 def test_init_is_portable_private_and_non_destructive(tmp_path):
