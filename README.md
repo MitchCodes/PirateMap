@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.3.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.4.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -584,6 +584,54 @@ Logs persist across restarts and have no automatic retention purge in this versi
 Back up the database with SQLite's backup API; do not delete it to clear logs because
 it also contains budget accounting. Run only one service worker against a database.
 
+## Optional live web dashboard
+
+Enable the read-only dashboard in your existing `config.yaml`:
+
+```yaml
+dashboard:
+  enabled: true
+  host: 0.0.0.0
+```
+
+Generate a separate secret with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+and set `PIRATEMAP_DASHBOARD_KEY` in `.env` to that value (at least 24 characters).
+Run `piratemap check`, then restart `piratemap serve` or your service. Open
+`http://<router-host>:3183` and enter the dashboard key. This key grants only
+dashboard access, never inference access. The inference API keeps its existing port.
+
+The dashboard is disabled when its configuration is omitted or `enabled: false`.
+No dashboard listener, publisher, or background task runs in that case. When enabled,
+a missing key or occupied port logs a dashboard error while inference stays available.
+The port is fixed at **3183**; `host: 127.0.0.1` restricts it to local connections.
+The existing systemd service starts both listeners; no second worker is needed.
+
+Server-sent events update the activity feed, charts, and request details automatically.
+Filter persisted history by UTC date range, attempted/skipped route, backend, category,
+status, or completion/preview kind. Matching requests include all their calls, so
+classifier and fallback overhead remain visible. Budget cards always show global
+UTC daily/monthly accounting, independent of filters. Legacy accounting without
+request traces appears separately and cannot be filtered by request status or kind.
+
+Tokens are labeled reported, partial, or estimated; streamed estimates update up to
+once per second. Accounting USD includes outstanding/retained reservations, not just
+settled charges. Subscription accounting excludes plan fees. The dashboard makes no
+model, quota, or pricing calls and stores no prompts or responses. History follows
+the existing database retention policy (no automatic purge).
+
+The browser holds the key only in memory; reloading requires signing in again.
+For encrypted access, put a TLS reverse proxy in front of port 3183, forwarding
+`Authorization` and disabling response buffering for `/api/events`. Keep the raw
+HTTP listener restricted to your trusted network or bind it to loopback behind
+that proxy. There is no cross-origin API access or telemetry mutation interface.
+
+Dashboard-only authenticated endpoints are `GET /api/summary`, `GET /api/requests`,
+`GET /api/requests/{id}`, and `GET /api/events`. Summary/history accept `start` and
+`end` Unix timestamps (inclusive/exclusive), `route`, `backend`, `category`, `status`,
+and `kind`; history returns 50 rows and a `next_cursor` for the `before` parameter.
+SSE sends coalesced `refresh` events and 15-second heartbeats. Each connection starts
+with a refresh; clients reload snapshots rather than replaying incremental counters.
+
 ## Run at startup on Linux
 
 The sample user service assumes the repository and virtual environment are in
@@ -631,7 +679,7 @@ does not install a Windows service.
 - Single trusted operator, one process/worker; not a multi-tenant gateway.
 - No general `/responses`, `/messages`, audio, or video frontend. Codex Responses are
   translated internally for Chat Completions clients.
-- No included web UI, universal subscription quota API, or independent task-success evaluator.
+- No universal subscription quota API or independent task-success evaluator.
 - Capability and context checks rely on administrator metadata and estimates.
 - Claude Pro and direct Jev decision-protocol integration remain unimplemented.
 - API/model/provider behavior changes over time; validate your own account routes.

@@ -13,6 +13,7 @@ class BudgetExceeded(Exception):
 
 class State:
     def __init__(self, path):
+        self.dashboard_notify = None
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, isolation_level=None)
         self.db.row_factory = sqlite3.Row
@@ -32,6 +33,7 @@ class State:
           alias TEXT, session TEXT, kind TEXT NOT NULL, status TEXT NOT NULL,
           category TEXT, reason TEXT, route TEXT, activity INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS requests_activity ON requests(activity);
+        CREATE INDEX IF NOT EXISTS requests_time ON requests(ts,id);
         CREATE TABLE IF NOT EXISTS routing_events (
           seq INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL,
           ts REAL NOT NULL, kind TEXT NOT NULL, route TEXT, detail TEXT);
@@ -66,6 +68,11 @@ class State:
         cursor = self.db.execute("INSERT INTO routing_events(request_id,ts,kind,route,detail) VALUES (?,?,?,?,?)",
                                  (ident, time.time(), kind, route, detail))
         self.db.execute("UPDATE requests SET activity=? WHERE id=?", (cursor.lastrowid, ident))
+        self.notify_dashboard()
+
+    def notify_dashboard(self):
+        if self.dashboard_notify is not None:
+            self.dashboard_notify()
 
     def end_request(self, ident, status, detail=None):
         if not ident:
@@ -89,6 +96,7 @@ class State:
         self.db.execute("""UPDATE call_details SET estimated_output=?,reported_input=?,reported_output=?,
                         reported_total=?,token_source=?,cost_source=? WHERE call_id=?""",
                         (estimated_output, reported_input, reported_output, reported_total, source, cost_source, call_id))
+        self.notify_dashboard()
 
     def request_logs(self, limit=20, after=None, request_id=None, route=None, status=None):
         clauses, args = [], []

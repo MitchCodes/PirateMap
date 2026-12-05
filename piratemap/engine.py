@@ -274,6 +274,7 @@ class Engine:
     async def track(self, stream, first, ident, route, request_id=None):
         usage, status = None, "interrupted"
         output_chars = 0
+        last_update = 0.0
         try:
             if first.get("usage"):
                 usage = first["usage"]
@@ -283,6 +284,12 @@ class Engine:
                 output_chars += output_characters(chunk)
                 if chunk.get("usage"):
                     usage = chunk["usage"]
+                if self.state.dashboard_notify is not None and time.monotonic() - last_update >= 1:
+                    self.state.record_usage(ident, math.ceil(output_chars / 4),
+                                            token_value(usage, "prompt_tokens"),
+                                            token_value(usage, "completion_tokens"),
+                                            token_value(usage, "total_tokens"), "reserved")
+                    last_update = time.monotonic()
                 yield chunk
             status = "ok"
         finally:

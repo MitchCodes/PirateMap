@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — Optional live dashboard
+
+- Opt-in read-only LAN dashboard on port 3183 with a separate access key.
+- Server-sent live updates, request traces, history filters, usage/cost charts,
+  classifier overhead, and explicit estimated/reserved accounting labels.
+- Dashboard failures leave routing available; disabled dashboards create no
+  listener or background work. No new runtime dependencies or provider calls.
+- Bundled web assets work in wheel installations without a frontend build.
+
 ## 0.3.0 — Claude subscription adapter
 
 - Optional `claude_code` adapter delegates inference and quota to Hermes' official

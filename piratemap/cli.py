@@ -71,6 +71,8 @@ def main():
     except (OSError, ValueError) as exc:
         raise SystemExit(f"Cannot load valid configuration ({type(exc).__name__}). Check {config_path} against config.example.yaml.") from None
     if args.command == "check":
+        if config.dashboard.enabled and len(os.environ.get("PIRATEMAP_DASHBOARD_KEY", "")) < 24:
+            raise SystemExit("Enabled dashboard requires PIRATEMAP_DASHBOARD_KEY of at least 24 characters")
         print(f"Valid: {len(config.categories)} categories, {len(config.routes)} routes. This checks schema, not account access.")
         return
     if args.command == "serve":

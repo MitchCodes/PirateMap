@@ -42,8 +42,17 @@ def create_app(config=None, providers=None, state=None, api_key=None):
     @asynccontextmanager
     async def lifespan(app):
         state.recover_requests()
-        yield
-        await providers.close()
+        dashboard = None
+        if config.dashboard.enabled:
+            from .dashboard import start_dashboard
+            dashboard = await start_dashboard(config, state)
+        try:
+            yield
+        finally:
+            if dashboard:
+                from .dashboard import stop_dashboard
+                await stop_dashboard(dashboard)
+            await providers.close()
 
     app = FastAPI(title="PirateMap", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.engine = engine

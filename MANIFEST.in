@@ -5,3 +5,4 @@ recursive-include deploy *.service
 recursive-include scripts *.py
 recursive-include tests *.py
 recursive-include piratemap/templates *.yaml .env.example
+recursive-include piratemap/web *.html *.css *.js

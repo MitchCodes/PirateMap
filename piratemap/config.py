@@ -63,7 +63,13 @@ class Limits(Strict):
     cooldown_seconds: int = Field(default=60, gt=0)
 
 
+class Dashboard(Strict):
+    enabled: bool = False
+    host: str = Field(default="0.0.0.0", min_length=1)
+
+
 class Config(Strict):
+    dashboard: Dashboard = Field(default_factory=Dashboard)
     backends: dict[str, Backend]
     routes: dict[str, Route]
     categories: dict[str, Category]
