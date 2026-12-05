@@ -113,6 +113,26 @@ class Providers:
                     max(float(x.get("completion", 0)) for x in rows) * 1e6)
         return r.input_per_million, r.output_per_million
 
+    async def decision(self, route_name, payload):
+        route = self.config.routes[route_name]
+        backend = self.config.backends[route.backend]
+        key = os.environ.get(backend.key_env, "")
+        if backend.key_env and not key:
+            raise UpstreamError(503, "missing_credential")
+        try:
+            response = await self.http.post(
+                "https://openrouter.ai/api/alpha/decisions",
+                json={"model": route.model, **payload},
+                headers={"Authorization": f"Bearer {key}"})
+            if response.status_code != 200:
+                raise UpstreamError(response.status_code)
+            result = response.json()
+            if not isinstance(result, dict):
+                raise ValueError("Invalid decision response")
+            return result
+        except (httpx.HTTPError, ValueError):
+            raise UpstreamError(502, "decision_response_error") from None
+
     async def chunks(self, route_name, payload):
         route = self.config.routes[route_name]
         backend = self.config.backends[route.backend]

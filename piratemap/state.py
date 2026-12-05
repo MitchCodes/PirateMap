@@ -180,7 +180,7 @@ class State:
             return
         old = self.session(ident)
         self.db.execute("INSERT OR REPLACE INTO sessions VALUES (?,?,?,?,?)",
-                        (ident, category, turn_hash, old["failures"] if old else 0, time.time() + ttl))
+                        (ident, category, turn_hash, old["failures"] if old and old["turn_hash"] == turn_hash else 0, time.time() + ttl))
 
     def outcome(self, ident, event_id, success):
         if not self.session(ident):

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — Jev classifier with Luna fallback
+
+- OpenRouter Decisions API with typed category probabilities, token accounting,
+  budget reservations and separate classifier trace records.
+- Jev primary and Luna fallback in the starter policy; configurable probability
+  threshold and backward-compatible chat-only configuration.
+- Shared escalation rubric excludes unrelated tasks, human failures and
+  hypothetical evidence; outcome counters no longer leak across user turns.
+- Status exposes classifier primary/fallback configuration.
+
 ## 0.4.0 â€” Optional live dashboard
 
 - Opt-in read-only LAN dashboard on port 3183 with a separate access key.

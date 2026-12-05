@@ -39,6 +39,9 @@ class Fake:
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
     cfg = load_config(str(Path(__file__).parents[1]/'config.example.yaml'))
+    # Exercise legacy chat-only configurations in this suite.
+    cfg.classifier.route = "classifier-paid"
+    cfg.classifier.fallback_route = None
     cfg.database = str(tmp_path/'router.sqlite3')
     cfg.backends['chatgpt'].enabled = True
     monkeypatch.setenv('OPENROUTER_API_KEY', 'private-provider-key')

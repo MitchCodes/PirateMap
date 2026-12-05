@@ -113,7 +113,15 @@ async def test_optional_lifecycle_and_failures(setup, monkeypatch):
     monkeypatch.delenv('PIRATEMAP_DASHBOARD_KEY', raising=False)
     assert await start_dashboard(cfg,state) is None
     monkeypatch.setenv('PIRATEMAP_DASHBOARD_KEY',KEY)
-    with socket.create_server(('127.0.0.1',3183)):
+    # Test the fixed-port bind contract without colliding with a running service.
+    create_server = socket.create_server
+    blocker = create_server(('127.0.0.1', 0))
+    port = blocker.getsockname()[1]
+    def isolated_server(address):
+        assert address == ('127.0.0.1', 3183)
+        return create_server(('127.0.0.1', port))
+    monkeypatch.setattr(socket, 'create_server', isolated_server)
+    with blocker:
         async with app.router.lifespan_context(app):
             assert state.dashboard_notify is None
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://test') as c:
@@ -124,7 +132,7 @@ async def test_optional_lifecycle_and_failures(setup, monkeypatch):
         async with httpx.AsyncClient() as c:
             for _ in range(40):
                 try:
-                    r = await c.get('http://127.0.0.1:3183/api/summary',headers={'Authorization':'Bearer '+KEY})
+                    r = await c.get(f'http://127.0.0.1:{port}/api/summary',headers={'Authorization':'Bearer '+KEY})
                     break
                 except httpx.ConnectError: await asyncio.sleep(.05)
             assert r.status_code == 200

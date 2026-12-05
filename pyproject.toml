@@ -1,6 +1,6 @@
 [project]
 name = "piratemap-router"
-version = "0.4.0"
+version = "0.5.0"
 description = "Local policy router for Hermes with configurable categories and subscription reserves"
 readme = "README.md"
 license = "MIT"

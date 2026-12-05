@@ -97,7 +97,9 @@ def create_app(config=None, providers=None, state=None, api_key=None):
     @app.get("/v1/router/status")
     async def status():
         return {**state.status(), "limits": config.limits.model_dump(),
-                "classifier": {"mode": config.classifier.mode, "route": config.classifier.route},
+                "classifier": {"mode": config.classifier.mode, "route": config.classifier.route,
+                               "fallback_route": config.classifier.fallback_route,
+                               "probability_threshold": config.classifier.probability_threshold},
                 "backends": {k: {"enabled": v.enabled, "subscription": v.subscription,
                                  "quota_used_percent": await providers.quota(k) if v.enabled and v.subscription else None}
                              for k, v in config.backends.items()}}

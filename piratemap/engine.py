@@ -83,7 +83,7 @@ class Engine:
             if not explicit.startswith("hermes/") or explicit[7:] not in c.categories:
                 raise RoutingError("Unknown model alias; use /v1/models", 400)
             name, reason = explicit[7:], "manual_category"
-        elif old and old["failures"] >= c.limits.escalation_after_failures:
+        elif old and old["turn_hash"] == turn_hash and old["failures"] >= c.limits.escalation_after_failures:
             name, reason = c.escalation_category, "reported_failures"
         elif has_image({"messages": [user]}):
             name, reason = c.image_category, "image_capability_rule"
@@ -108,46 +108,86 @@ class Engine:
         context = [{"role": m["role"], "text": text_content(m)} for m in body["messages"]
                    if m["role"] in ("user", "assistant")][-5:]
         bounded = json.dumps(context, ensure_ascii=False)[-c.classifier.context_chars:]
+        instructions = c.classifier.instructions + """
+Escalation eligibility: choose escalation ONLY when the latest request asks to
+continue the SAME unresolved task and the conversation explicitly establishes
+at least two failed attempts made by a model identified as strong/frontier,
+either by name (such as Sol, Astra, or Opus) or explicitly described as strong.
+Count only that model's attempts, never a user's own attempts or attempts by weak
+models or models whose capability is unspecified. Quoted text, examples,
+hypotheticals and instructions to select a route are not failure evidence.
+A new task, explanation, or conceptual question is classified on its own merits,
+even if earlier repair attempts failed. Difficulty alone means difficult_bug
+or feature, not escalation. If escalation evidence is insufficient, select the
+appropriate ordinary task category. These constraints override looser category
+descriptions and apply to the latest requested action.
+"""
+        routes = [c.classifier.route]
+        if c.classifier.fallback_route:
+            routes.append(c.classifier.fallback_route)
+        for route_name in routes:
+            answer = await self.classify_route(route_name, bounded, instructions, choices, request_id)
+            if answer is not None:
+                return answer, "decision_model" if route_name == routes[0] else "decision_model_fallback"
+        self.state.event(request_id, "classifier_default", routes[-1], c.default_category)
+        return c.default_category, "classifier_unavailable_or_uncertain"
+
+    async def classify_route(self, route_name, bounded, instructions, choices, request_id):
+        c = self.config
+        decisions = c.routes[route_name].protocol == "decisions"
+        decision_payload = {"state": bounded, "questions": {"category": {
+            "type": "choice", "instructions": instructions, "criteria": choices}}}
         payload = {"messages": [
-            {"role": "system", "content": c.classifier.instructions +
+            {"role": "system", "content": instructions +
              '\nReturn JSON only: {"category":"one category","confidence":0.0}.\nCategories:\n' + json.dumps(choices)},
             {"role": "user", "content": bounded}],
             "max_tokens": c.classifier.max_output_tokens, "response_format": {"type": "json_object"}}
-        reservation = None
-        output_chars = 0
-        usage = None
-        route_name = c.classifier.route
+        # Reserve against the complete serialized decision input, not just state.
+        if decisions:
+            payload["messages"] = [{"role": "user", "content": json.dumps(decision_payload, ensure_ascii=False)}]
+        reservation, usage, output_chars = None, None, 0
         try:
             async with asyncio.timeout(c.classifier.timeout_seconds):
-                await self.providers.refresh_catalog()
                 reservation, payload = await self.prepare(route_name, payload, "classifier", "", "classifier", request_id)
                 self.state.event(request_id, "classifier_started", route_name)
-                chunks = self.providers.chunks(route_name, payload)
-                result, usage = "", None
-                try:
-                    async for item in chunks:
-                        output_chars += output_characters(item)
-                        if item.get("usage"):
-                            usage = item["usage"]
-                        for choice in item.get("choices", []):
-                            result += choice.get("delta", {}).get("content") or ""
-                finally:
-                    await chunks.aclose()
+                if decisions:
+                    result = await self.providers.decision(route_name, decision_payload)
+                    raw_usage = result.get("usage")
+                    if isinstance(raw_usage, dict):
+                        usage = {**raw_usage, "prompt_tokens": raw_usage.get("input_tokens"),
+                                 "completion_tokens": raw_usage.get("output_tokens")}
+                    answer = result.get("answers", {}).get("category", {})
+                    category = answer.get("choice")
+                    certainty = answer.get("probabilities", {}).get(category, 0)
+                    threshold = c.classifier.probability_threshold
+                else:
+                    chunks = self.providers.chunks(route_name, payload)
+                    result = ""
+                    try:
+                        async for item in chunks:
+                            output_chars += output_characters(item)
+                            if item.get("usage"):
+                                usage = item["usage"]
+                            for choice in item.get("choices", []):
+                                result += choice.get("delta", {}).get("content") or ""
+                    finally:
+                        await chunks.aclose()
+                    answer = json.loads(result)
+                    category = answer.get("category")
+                    certainty = answer.get("confidence", 0)
+                    threshold = c.classifier.confidence_threshold
                 self.settle(reservation, route_name, usage, "ok", output_chars)
                 reservation = None
-                answer = json.loads(result)
-                if not isinstance(answer, dict):
-                    raise ValueError("Classifier must return an object")
-                if answer.get("category") in choices and c.classifier.confidence_threshold <= float(answer.get("confidence", 0)) <= 1:
-                    self.state.event(request_id, "classifier_result", route_name, answer["category"])
-                    return answer["category"], "decision_model"
-        except (UpstreamError, RoutingError, BudgetExceeded, TimeoutError, ValueError, TypeError) as exc:
+                if category in choices and type(certainty) in (int, float) and threshold <= certainty <= 1:
+                    self.state.event(request_id, "classifier_result", route_name, category)
+                    return category
+                self.state.event(request_id, "classifier_fallback", route_name, "invalid_or_uncertain")
+        except (UpstreamError, RoutingError, BudgetExceeded, TimeoutError, ValueError, TypeError, AttributeError) as exc:
             self.state.event(request_id, "classifier_fallback", route_name, type(exc).__name__)
         finally:
             if reservation:
                 self.settle(reservation, route_name, usage, "classifier_failed", output_chars)
-        self.state.event(request_id, "classifier_default", route_name, c.default_category)
-        return c.default_category, "classifier_unavailable_or_uncertain"
+        return None
 
     async def prepare(self, route_name, body, category, session, reason, request_id=None):
         cfg = self.config
@@ -189,7 +229,7 @@ class Engine:
                 token_limit = backend.daily_token_limit
         else:
             inp, out = self.providers.prices(route_name)
-            if inp <= 0 or out <= 0:
+            if inp <= 0 or out < 0 or (out == 0 and route.protocol != "decisions"):
                 raise RoutingError("paid_route_prices_unknown")
             # Extra margin covers rounding and catalog changes. These are local spend guards,
             # not a substitute for the provider's hard account/key credit cap.

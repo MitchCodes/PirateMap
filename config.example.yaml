@@ -19,7 +19,9 @@ limits:
 
 classifier:
   mode: llm
-  route: classifier-paid
+  route: classifier-jev
+  fallback_route: classifier-paid
+  probability_threshold: 0.8
   timeout_seconds: 15
   max_output_tokens: 512
   confidence_threshold: 0.6
@@ -64,6 +66,13 @@ backends:
     unknown_quota: skip
 
 routes:
+  classifier-jev:
+    backend: openrouter
+    model: typesafe/jev-1.14
+    protocol: decisions
+    tools: false
+    input_per_million: 0.042
+    output_per_million: 0
   luna-sub:
     backend: chatgpt
     model: gpt-6-luna

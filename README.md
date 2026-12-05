@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.4.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.5.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -45,6 +45,32 @@ flowchart LR
     H --> J
 ```
 
+## Classifier fallback and escalation
+
+The starter policy uses `classifier-jev` (`typesafe/jev-1.14`) first and
+`classifier-paid` (`openai/gpt-6-luna`) as fallback. Jev uses OpenRouter's
+Decisions API, not Chat Completions. Its selected-category probability must
+reach `classifier.probability_threshold` (default `0.8`). Uncertain, malformed,
+timed-out or unavailable decisions try `classifier.fallback_route`; Luna uses
+`confidence_threshold` (default `0.6`). If neither is usable, routing selects
+`default_category`. Each attempt has its own `timeout_seconds` deadline, so a
+fallback can take up to two deadlines. Both calls reserve budget and record
+usage, cost and trace events. Missing usage retains the conservative reservation.
+
+Existing chat-only configurations remain supported: keep `route` pointing to a
+chat route and omit `fallback_route`. Decisions routes are classifier-only and
+currently require the OpenRouter backend. Configure their input price explicitly;
+zero output pricing is permitted only for decision routes. No new dependency is
+required. Rules mode and manual/image routing do not invoke either classifier.
+
+The shared classifier rubric requires at least two explicit strong-model failures
+on the same unresolved task before selecting escalation. Human attempts, weak or
+unspecified models, quoted examples, and hypothetical failures do not qualify.
+New explanations or unrelated tasks are classified independently. Authenticated
+outcome reports remain an explicit administrator override, scoped to the exact
+latest user message: a new user turn clears that counter when its route starts.
+Conversation-based classification handles continuing repair requests across turns.
+
 ## Requirements and provider support
 
 - Python **3.11+**; Linux is recommended for an always-on service.
@@ -64,7 +90,7 @@ The Codex bridge must run on the machine containing Hermes and its credentials.
 | GitHub Copilot | Optional SDK adapter | Separate device login and account/model verification required |
 | Claude Pro/Max subscription | Experimental, optional | Official Hermes DirectSDK plugin and signed-in Claude Code; no API key |
 | Claude models via OpenRouter | Implemented | Paid API usage, not Claude Pro allowance |
-| TypeSafe/Jev decision API | Not implemented | The classifier is a configurable chat model, not the packaged Jev Router |
+| TypeSafe/Jev decision API | Implemented | OpenRouter Decisions API; Jev primary with Luna fallback |
 
 Model access and supported reasoning levels differ by account. Example model IDs
 are configurable examples, not a guarantee of access. PirateMap does not bypass
@@ -246,7 +272,9 @@ PirateMap does not browse the web or execute shell commands for the solver.
 ```yaml
 classifier:
   mode: llm
-  route: classifier-paid
+  route: classifier-jev
+  fallback_route: classifier-paid
+  probability_threshold: 0.8
   timeout_seconds: 15
   max_output_tokens: 512
   confidence_threshold: 0.6
@@ -268,14 +296,14 @@ categories:
 Edit category descriptions and `classifier.instructions` to define your own values.
 The classifier returns a category and confidence, not an arbitrary destination URL.
 Only configured candidates can be used. `classifier.route` can point to another
-configured chat model. The initial example uses GPT-6 Luna through OpenRouter.
+configured chat or decision model. The initial example uses Jev with GPT-6 Luna fallback.
 
 Keyword rules match the latest user message, not tool output. Higher priority wins.
 Images in the latest user message select `image_category`; historical images still
 require a vision-capable route without forcing every later task into that category.
 Set `classifier.mode: rules` to eliminate classifier calls. Unmatched requests then
 use `default_category`. Timeout, invalid output, low confidence, or an exhausted
-classifier budget also use that default. These fallbacks appear in routing reasons.
+classifier budget try the configured fallback first, then use that default. These fallbacks appear in routing reasons.
 
 `classifier: false` on a category excludes it from model-based classification while
 keeping it available as a manual alias. The logs category uses this so scheduled jobs
@@ -472,7 +500,8 @@ hash is stored. The category is pinned during a tool sequence and reconsidered o
 new user turn. Quota/availability changes can still move between routes in that category.
 
 The classifier can select escalation when recent conversation text explicitly reports
-repeated failure by a strong model. This is model judgment, not verified test analysis.
+repeated failure by a strong model on the current unresolved task. New explanations
+and human-authored failed patches do not qualify. This is model judgment, not verified test analysis.
 For deterministic counting, report outcomes using unique event IDs:
 
 ```bash
@@ -482,8 +511,8 @@ piratemap outcome my-session repair-completed success
 ```
 
 The session must already exist, and its ID must match the client's header. Two
-reported failures trigger escalation on the next automatic call; success resets the
-count. Duplicate event IDs are ignored. Hermes does not automatically report test
+reported failures trigger escalation on the next automatic call for that same user
+message; a new turn is reclassified. Success resets the count. Duplicate event IDs are ignored. Hermes does not automatically report test
 outcomes in this version. You can always select `piratemap/escalation` manually.
 
 ## API
