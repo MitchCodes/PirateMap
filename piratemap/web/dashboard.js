@@ -17,7 +17,7 @@ function params() {
       if (!Number.isFinite(value)) throw Error('Choose both custom UTC dates.');
       p.set(id,value);
     }
-  } else if (range !== 'today') p.set('start',Date.now()/1000 - Number(range)*86400);
+  } else if (range !== 'today') p.set('start',Date.now()/1000 - Number(range));
   return p;
 }
 async function api(path) {
