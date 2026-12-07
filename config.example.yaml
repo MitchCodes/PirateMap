@@ -15,6 +15,8 @@ limits:
   monthly_usd: 10.0
   subscription_reserve_percent: 20
   max_output_tokens: 4096
+  context_buffer_tokens: 1024
+  context_buffer_percent: 1
   escalation_after_failures: 2
 
 classifier:

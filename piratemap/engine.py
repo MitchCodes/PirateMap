@@ -10,12 +10,14 @@ from dataclasses import dataclass
 from .providers import UpstreamError
 from .state import BudgetExceeded
 from .usage import input_estimate, output_characters, token_value
+from .context import Capabilities, admission
 
 
 class RoutingError(Exception):
-    def __init__(self, message, status=503):
+    def __init__(self, message, status=503, code="routing_error", details=None):
         super().__init__(message)
         self.status = status
+        self.code, self.details = code, details
 
 
 def session_key(value):
@@ -68,6 +70,10 @@ class Engine:
         self.config, self.state, self.providers = config, state, providers
         self.cooldowns = {}
         self.inflight = asyncio.Semaphore(8)
+        self.capabilities = Capabilities(config, state, providers)
+
+    async def context_details(self, route_name, body, refresh=True):
+        return admission(self.config, route_name, body, await self.capabilities.get(route_name, refresh))
 
     async def choose(self, body, session="", classify=True, request_id=None):
         c = self.config
@@ -204,11 +210,14 @@ descriptions and apply to the latest requested action.
         if body.get("tools") and not route.tools:
             raise RoutingError("tools_not_supported")
         in_tokens = input_bound(body)
+        context = await self.context_details(route_name, body)
+        self.state.event(request_id, "context", route_name, json.dumps(context))
+        if not context['fits']:
+            raise RoutingError("Estimated request exceeds model context limit", 400, "context_length_exceeded", context)
+        # Keep the existing conservative subscription reservation separate from
+        # the more permissive model-aware admission estimate.
         context_tokens = context_estimate(body)
-        if context_tokens > route.max_input_tokens:
-            raise RoutingError("conservative_context_bound_exceeded")
-        output_limit = min(body.get("max_tokens") or body.get("max_completion_tokens") or cfg.limits.max_output_tokens,
-                           cfg.limits.max_output_tokens)
+        output_limit = context['output_allowance']
         payload = {k: v for k, v in body.items() if k in {
             "messages", "tools", "tool_choice", "parallel_tool_calls", "temperature", "top_p", "stop", "seed", "response_format"}}
         payload["max_tokens"] = output_limit
@@ -235,7 +244,7 @@ descriptions and apply to the latest requested action.
             # not a substitute for the provider's hard account/key credit cap.
             dollars = (in_tokens * inp + output_limit * out) / 1e6 * 1.10
         ident = self.state.reserve(route.backend, route_name, category, session, dollars,
-                                   (context_tokens if backend.subscription else in_tokens) + output_limit,
+                                   (context_tokens + context['reserved_output_tokens'] if backend.subscription else in_tokens + output_limit),
                                    cfg.limits, token_limit, reason)
         self.state.link_call(ident, request_id, route.model, payload.get("reasoning_effort"), input_estimate(body))
         return ident, payload
@@ -273,6 +282,8 @@ descriptions and apply to the latest requested action.
         # Stable sort preserves administrator order within subscription / paid groups.
         routes = sorted(routes, key=lambda r: not cfg.backends[cfg.routes[r].backend].subscription)
         reasons = []
+        context_failures = []
+        other_failures = False
         for route in routes:
             ident, stream = None, None
             try:
@@ -285,10 +296,19 @@ descriptions and apply to the latest requested action.
                 self.state.event(decision.request_id, "selected", route)
                 return route, ident, self.track(stream, first, ident, route, decision.request_id)
             except (RoutingError, BudgetExceeded) as exc:
+                if isinstance(exc, RoutingError) and exc.code == 'context_length_exceeded':
+                    context_failures.append(exc.details)
+                else:
+                    other_failures = True
                 reasons.append(f"{route}: {exc}")
                 self.state.event(decision.request_id, "skipped", route, str(exc))
             except (UpstreamError, StopAsyncIteration) as exc:
                 status = exc.status if isinstance(exc, UpstreamError) else 502
+                is_context = isinstance(exc, UpstreamError) and exc.code == 'context_length_exceeded'
+                if is_context:
+                    context_failures.append({'route': route, 'decision': 'provider_context_rejection'})
+                else:
+                    other_failures = True
                 if ident:
                     if status in (400, 401, 403, 404, 422, 429):
                         self.state.finish(ident, "rejected", 0, 0)
@@ -297,10 +317,10 @@ descriptions and apply to the latest requested action.
                         self.state.finish(ident, "upstream_failed_usage_unknown")
                 # Bad request/parameter combinations do not make unrelated requests
                 # unhealthy. Keep cooldowns for auth, rate limits and service failures.
-                if status not in (400, 404, 422):
+                if not is_context and status not in (400, 404, 422):
                     self.cooldowns[route] = time.time() + cfg.limits.cooldown_seconds
                 reasons.append(f"{route}: upstream_{status}")
-                self.state.event(decision.request_id, "upstream_failed", route, f"http_{status}")
+                self.state.event(decision.request_id, "upstream_failed", route, 'context_length_exceeded' if is_context else f"http_{status}")
             except BaseException:
                 if ident:
                     self.state.finish(ident, "interrupted_usage_unknown")
@@ -309,7 +329,10 @@ descriptions and apply to the latest requested action.
                 raise
             if stream:
                 await stream.aclose()
-        raise RoutingError("No eligible route. " + "; ".join(reasons))
+        if context_failures and not other_failures:
+            raise RoutingError("No route in this category can fit the request context", 400,
+                               "context_length_exceeded", context_failures)
+        raise RoutingError("No eligible route. " + "; ".join(reasons), details=context_failures or None)
 
     async def track(self, stream, first, ident, route, request_id=None):
         usage, status = None, "interrupted"

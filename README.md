@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.5.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.6.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -493,6 +493,55 @@ output-token cap, so its actual token use can exceed a local reservation. Set pr
 credit/overage controls too. Do not delete the database to troubleshoot a budget error;
 that also deletes the accounting history.
 
+## Model-aware context windows
+
+PirateMap discovers context limits for each exact backend/model pair. OpenRouter
+and compatible APIs use their model catalog; Codex uses its authenticated catalog;
+Copilot uses its installed adapter's authenticated model endpoint; Claude
+subscription uses its installed provider profile. Limits are never copied from
+an API model to a subscription route or inferred from a model-name suffix.
+
+`max_input_tokens` is now optional. Omit it to use discovered capacity; an explicit
+value remains an administrator cap. Routes may also set `context_window_tokens`
+(total input plus output) and `max_output_tokens`. The lowest applicable configured
+and discovered limits apply. Unknown context limits have **no implicit 100,000-token
+cap**: the provider decides, while all budget, quota and body-size guards remain.
+
+Admission uses a model tokenizer where available, otherwise an explicitly labeled
+`o200k_base` estimate, with framing allowance and 20,000 estimated tokens per image.
+Image data is not tokenized as base64 text. The safety buffer is the larger of
+`limits.context_buffer_tokens` (1,024 by default) and
+`limits.context_buffer_percent` (1% of estimated input). Known total windows also
+reserve output space. Output is capped by the request, global maximum and known
+model output maximum; it is never reduced further to squeeze in more input.
+Codex does not forward chat output caps: its known provider output maximum is
+reserved instead, and diagnostics mark `output_cap_enforced: false`. If that
+maximum is unknown, the requested allowance remains an approximation.
+
+Metadata is cached in SQLite for one hour and can survive discovery outages for
+up to 24 hours. Discovery has a five-second deadline and one-minute failure
+backoff. Expired or missing metadata becomes unknown, not an outage. Reading
+status or dashboard history does not fetch catalogs; routing and preview refresh
+metadata when needed without invoking inference for discovery.
+
+Preview responses include a `context` list for candidate routes. Status includes
+`model_capabilities`. Request events and dashboard details show estimates,
+buffers, reserved output, effective limits, metadata source and freshness. No
+prompt content is persisted. If every candidate fails for context size alone,
+the API returns HTTP 400 with `error.type: context_length_exceeded` and structured
+`error.context` details. Mixed failures retain the normal routing error.
+
+A provider context rejection before streaming tries the next route in the same
+category without cooling down the model. Once output starts, the request is never
+replayed. PirateMap does not truncate, compact, or change categories to fit input.
+Spending reservations remain independent and conservative; a request that fits a
+model can still exceed a budget, quota, or the default 8 MB request-body limit.
+
+Hermes clients also have their own context/compaction setting. Increase their
+router alias `context_length` to an appropriate usable capacity after inspecting
+PirateMap's discovered limits; leaving the example 100,000 value keeps early
+client-side compaction even when PirateMap can accept more.
+
 ## Sessions and escalation
 
 Clients should send a stable `x-piratemap-session-id` for a conversation. Only its
@@ -709,7 +758,7 @@ does not install a Windows service.
 - No general `/responses`, `/messages`, audio, or video frontend. Codex Responses are
   translated internally for Chat Completions clients.
 - No universal subscription quota API or independent task-success evaluator.
-- Capability and context checks rely on administrator metadata and estimates.
+- Context admission is estimated; provider-specific metadata and explicit administrator caps are enforced when available.
 - Claude Pro and direct Jev decision-protocol integration remain unimplemented.
 - API/model/provider behavior changes over time; validate your own account routes.
 

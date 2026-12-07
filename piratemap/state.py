@@ -19,6 +19,9 @@ class State:
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS model_capabilities (
+          backend TEXT NOT NULL, model TEXT NOT NULL, fetched_at REAL NOT NULL,
+          data TEXT NOT NULL, PRIMARY KEY(backend,model));
         CREATE TABLE IF NOT EXISTS calls (
           id TEXT PRIMARY KEY, ts REAL, backend TEXT, route TEXT,
           category TEXT, session TEXT, dollars REAL, tokens INTEGER,
@@ -45,6 +48,21 @@ class State:
           token_source TEXT DEFAULT 'estimated', cost_source TEXT DEFAULT 'reserved');
         CREATE INDEX IF NOT EXISTS details_request ON call_details(request_id);
         """)
+
+    def cached_capabilities(self, backend):
+        return {r['model']: {**json.loads(r['data']), 'fetched_at': r['fetched_at']}
+                for r in self.db.execute('SELECT * FROM model_capabilities WHERE backend=?', (backend,))}
+
+    def cache_capabilities(self, backend, rows, fetched_at):
+        self.db.execute('BEGIN IMMEDIATE')
+        try:
+            self.db.execute('DELETE FROM model_capabilities WHERE backend=?', (backend,))
+            self.db.executemany('INSERT INTO model_capabilities VALUES (?,?,?,?)',
+                                [(backend, model, fetched_at, json.dumps(data)) for model, data in rows.items()])
+            self.db.execute('COMMIT')
+        except BaseException:
+            self.db.execute('ROLLBACK')
+            raise
 
     def begin_request(self, kind, session="", alias=None):
         ident = uuid.uuid4().hex
@@ -117,6 +135,12 @@ class State:
             item["duration_ms"] = round(((item["finished_at"] or time.time()) - item["ts"]) * 1000)
             item["events"] = [dict(e) for e in self.db.execute(
                 "SELECT seq,ts,kind,route,detail FROM routing_events WHERE request_id=? ORDER BY seq", (item["id"],))]
+            for event in item['events']:
+                if event['kind'] == 'context':
+                    try:
+                        event['context'] = json.loads(event['detail'])
+                    except (ValueError, TypeError):
+                        pass
             calls = [dict(c) for c in self.db.execute("""
                 SELECT c.id,c.ts,c.backend,c.route,c.category,c.status,c.dollars AS accounting_usd,
                 c.tokens AS budget_tokens,d.model,d.effort,d.estimated_input,d.estimated_output,

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 — Model-aware context windows
+
+- Discover backend-specific context and output limits with persistent metadata caching.
+- Replace the implicit 100,000-token input cap and 40% admission padding with
+  model-aware estimates, configurable buffers, and reserved output capacity.
+- Preserve explicit caps and financial guards; unknown limits defer to providers.
+- Structured context diagnostics in preview, status, traces, errors and dashboard.
+- Recognize context rejection for same-category fallback before streaming begins.
+
 ## 0.5.0 — Jev classifier with Luna fallback
 
 - OpenRouter Decisions API with typed category probabilities, token accounting,

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import time
 import httpx
+from .provider_errors import is_context_error
 
 
 class UpstreamError(Exception):
@@ -36,6 +37,59 @@ class Providers:
     async def close(self):
         await self.http.aclose()
 
+    async def discover_capabilities(self, backend_name):
+        from .context import minimum
+        backend = self.config.backends[backend_name]
+        if backend.adapter in ('codex', 'claude_code'):
+            packets = [p async for p in self.bridge('catalog', {
+                'models': [r.model for r in self.config.routes.values() if r.backend == backend_name]
+            }, adapter=backend.adapter)]
+            rows = packets[0].get('models', []) if packets else []
+            return {m['id']: {**m, 'source': backend.adapter + '_catalog'} for m in rows if isinstance(m, dict) and isinstance(m.get('id'), str)}
+        prefix = ''
+        if backend.adapter == 'litellm':
+            if not any(r.backend == backend_name and r.model.startswith('github_copilot/') for r in self.config.routes.values()):
+                return {}
+            # Use the installed Copilot adapter's endpoint/auth helpers, never a
+            # generic model-family table or a new interactive device login.
+            def copilot_auth():
+                from litellm.llms.github_copilot.chat.transformation import GithubCopilotConfig
+                from litellm.llms.github_copilot.common_utils import get_copilot_default_headers
+                adapter = GithubCopilotConfig()
+                token = adapter.authenticator._stored_access_token()
+                if not token:
+                    raise UpstreamError(503, 'missing_credential')
+                return adapter.api_base_without_login(), get_copilot_default_headers(token)
+            base, headers = await asyncio.to_thread(copilot_auth)
+            prefix, source = 'github_copilot/', 'copilot_catalog'
+        else:
+            base = backend.base_url
+            key = os.environ.get(backend.key_env, '')
+            if backend.key_env and not key:
+                raise UpstreamError(503, 'missing_credential')
+            headers = {'Authorization': 'Bearer ' + key} if key else {}
+            source = 'openrouter_catalog' if base.rstrip('/') == 'https://openrouter.ai/api/v1' else 'backend_catalog'
+        response = await self.http.get(base.rstrip('/') + '/models', headers=headers, timeout=5)
+        response.raise_for_status()
+        rows = response.json()['data']
+        if source == 'openrouter_catalog' and any(r.backend == backend_name and r.protocol == 'decisions' for r in self.config.routes.values()):
+            decisions = await self.http.get(base.rstrip('/') + '/models', params={'output_modalities': 'decisions'}, headers=headers, timeout=5)
+            decisions.raise_for_status()
+            rows = [*rows, *decisions.json()['data']]
+        result = {}
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get('id'), str):
+                continue
+            top = row.get('top_provider') or {}
+            limits = (row.get('capabilities') or {}).get('limits') or {}
+            result[prefix + row['id']] = {
+                'context_window_tokens': minimum(row.get('context_length'), row.get('context_window'), top.get('context_length'), limits.get('max_context_window_tokens')),
+                'max_input_tokens': minimum(row.get('max_input_tokens'), limits.get('max_prompt_tokens')),
+                'max_output_tokens': minimum(row.get('max_output_tokens'), top.get('max_completion_tokens'), limits.get('max_output_tokens')),
+                'source': source,
+            }
+        return result
+
     async def bridge(self, action, body=None, adapter="codex"):
         if not self.config.hermes_python:
             raise UpstreamError(503, "hermes_runtime_unconfigured")
@@ -56,6 +110,8 @@ class Providers:
                 except ValueError:
                     continue  # Hermes' optional startup notices are not protocol frames.
                 if "error" in packet:
+                    if packet['error'].get('code') == 'context_length_exceeded':
+                        raise UpstreamError(400, 'context_length_exceeded')
                     local = packet["error"].get("type") in {"ModuleNotFoundError", "ImportError", "FileNotFoundError", "TypeError", "AttributeError"}
                     raise UpstreamError(503 if local else packet["error"].get("status") or 502,
                                         adapter + ("_runtime_error" if local else "_error"))
@@ -164,6 +220,8 @@ class Providers:
                     if close:
                         await close()
             except Exception as exc:
+                if is_context_error(exc):
+                    raise UpstreamError(400, 'context_length_exceeded') from None
                 raise UpstreamError(getattr(exc, "status_code", 502) or 502, "sdk_provider_error") from None
             return
         key = os.environ.get(backend.key_env, "")
@@ -179,6 +237,8 @@ class Providers:
             async with self.http.stream("POST", backend.base_url.rstrip("/") + "/chat/completions", json=payload, headers=headers) as resp:
                 if resp.status_code != 200:
                     await resp.aread()
+                    if is_context_error(resp.text):
+                        raise UpstreamError(400, 'context_length_exceeded')
                     raise UpstreamError(resp.status_code)
                 async for line in resp.aiter_lines():
                     if not line.startswith("data:"):
@@ -194,6 +254,8 @@ class Providers:
                     except ValueError:
                         raise UpstreamError(502, "malformed_upstream_stream") from None
                     if "error" in item:
+                        if is_context_error(item['error']):
+                            raise UpstreamError(400, 'context_length_exceeded')
                         raise UpstreamError(502, "upstream_stream_error")
                     yield item
             if not done:

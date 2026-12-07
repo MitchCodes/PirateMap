@@ -4,6 +4,10 @@ import math
 import os
 import signal
 import sys
+try:
+    from .provider_errors import is_context_error
+except ImportError:
+    from provider_errors import is_context_error
 
 
 class SubscriptionUnavailable(Exception):
@@ -46,6 +50,10 @@ def main(emit):
         raise ImportError('Claude subscription provider plugin is not installed')
     plugin = sys.modules[type(profile).__module__]
     request = json.loads(sys.stdin.readline() or '{}')
+    if sys.argv[1] == 'catalog':
+        emit({'models': [{'id': model, 'context_window_tokens': profile.get_model_context_length(model)}
+                         for model in request.get('models', [])]})
+        return
     limits, _ = plugin._directsdk_setup.fetch_usage(timeout=15)
     windows = subscription_windows(limits)
     if sys.argv[1] == 'quota':
@@ -82,5 +90,6 @@ if __name__ == '__main__':
         status = getattr(exc, 'status_code', 502)
         if type(exc).__name__ in ('RequestRejected', 'ClaudeModelNotFound'):
             status = 400
-        emit({'error': {'type': type(exc).__name__, 'status': status}})
+        emit({'error': {'type': type(exc).__name__, 'status': status,
+                        'code': 'context_length_exceeded' if is_context_error(exc) else 'upstream_error'}})
         sys.exit(1)

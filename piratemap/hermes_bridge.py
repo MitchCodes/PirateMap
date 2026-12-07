@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+from provider_errors import is_context_error, ContextLimitError
 
 
 def emit(value):
@@ -39,7 +40,8 @@ def main():
                            headers={**headers, "Authorization": f"Bearer {token}"})
             r.raise_for_status()
             data = r.json()
-        emit({"models": [{k: m.get(k) for k in ["slug", "display_name", "supported_reasoning_levels", "input_modalities"]}
+        emit({"models": [{"id": m.get("slug"), "context_window_tokens": m.get("context_window"),
+                          "max_input_tokens": m.get("max_input_tokens"), "max_output_tokens": m.get("max_output_tokens")}
                          for m in data.get("models", [])]})
         return
     from agent.codex_responses_adapter import _chat_messages_to_responses_input, _responses_tools
@@ -96,6 +98,8 @@ def main():
                         chunk(usage={"prompt_tokens": usage.input_tokens, "completion_tokens": usage.output_tokens,
                                      "total_tokens": usage.total_tokens})
                 elif typ in ("error", "response.failed"):
+                    if is_context_error(event.model_dump()):
+                        raise ContextLimitError()
                     raise RuntimeError("Upstream response failed")
     if not complete:
         raise RuntimeError("Upstream stream ended before completion")
@@ -106,5 +110,6 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         # Provider bodies can contain credentials or prompt fragments: never serialize exception text.
-        emit({"error": {"type": type(exc).__name__, "status": getattr(exc, "status_code", 502)}})
+        emit({"error": {"type": type(exc).__name__, "status": getattr(exc, "status_code", 502),
+                        "code": "context_length_exceeded" if is_context_error(exc) else "upstream_error"}})
         sys.exit(1)

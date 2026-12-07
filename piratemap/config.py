@@ -27,7 +27,9 @@ class Route(Strict):
     vision: bool = False
     tools: bool = True
     efforts: list[str] = Field(default_factory=list)
-    max_input_tokens: int = Field(default=100000, gt=0)
+    max_input_tokens: int | None = Field(default=None, gt=0)
+    context_window_tokens: int | None = Field(default=None, gt=0)
+    max_output_tokens: int | None = Field(default=None, gt=0)
     # Conservative per-million rates; live OpenRouter pricing supersedes these.
     input_per_million: float = Field(default=0, ge=0)
     output_per_million: float = Field(default=0, ge=0)
@@ -55,6 +57,8 @@ class Classifier(Strict):
 
 
 class Limits(Strict):
+    context_buffer_tokens: int = Field(default=1024, ge=0)
+    context_buffer_percent: float = Field(default=1, ge=0, le=40)
     daily_usd: float = Field(default=1, ge=0)
     monthly_usd: float = Field(default=10, ge=0)
     subscription_reserve_percent: float = Field(default=20, ge=0, lt=100)

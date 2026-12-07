@@ -66,7 +66,7 @@ function renderRequests(data) {
 }
 function renderDetail(r) {
   $('detail').hidden=false;const target=$('detail-content');target.replaceChildren(node('p',r.id+' · '+r.kind+' · '+r.status+' · '+(r.reason||'')));
-  const list=node('ol',undefined,'timeline');for(const e of r.events)list.append(node('li',date(e.ts)+' · '+e.kind+(e.route?' · '+e.route:'')+(e.detail?' · '+e.detail:'')));target.append(list);
+  const list=node('ol',undefined,'timeline');for(const e of r.events){let detail=e.detail;if(e.context){const c=e.context;detail=c.decision+' | estimated input '+number(c.estimated_input_tokens)+' + buffer '+number(c.buffer_tokens)+' + output '+number(c.reserved_output_tokens||c.output_allowance)+(c.output_cap_enforced===false?' (uncapped upstream)':'')+' | window '+(c.context_window_tokens?number(c.context_window_tokens):'unknown')+' | input cap '+(c.max_input_tokens?number(c.max_input_tokens):'none')+' | '+c.estimation_method+' | '+c.source+(c.stale?' (stale)':'');}list.append(node('li',date(e.ts)+' · '+e.kind+(e.route?' · '+e.route:'')+(detail?' · '+detail:'')));}target.append(list);
   for(const c of r.calls){target.append(node('h3',c.category+' · '+c.route+' · '+c.model+' · '+(c.effort||'default effort')),node('p',c.status+' | input '+number(c.input_tokens)+(c.reported_input===null?' (estimated)':'')+' · output '+number(c.output_tokens)+(c.reported_output===null?' (estimated)':'')+' · total '+number(c.total_tokens)+' ('+c.token_source+') | '+money(c.accounting_usd)+' ('+c.cost_source+') | budget tokens '+number(c.budget_tokens)));}
 }
 async function refresh() {

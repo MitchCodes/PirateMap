@@ -82,7 +82,7 @@ def create_app(config=None, providers=None, state=None, api_key=None):
     @app.exception_handler(RoutingError)
     async def routing_error(request, exc):
         ident = getattr(request.state, "trace_id", None)
-        return JSONResponse({"error": {"message": str(exc), "type": "routing_error"}}, status_code=exc.status,
+        return JSONResponse({"error": {"message": str(exc), "type": exc.code, "context": exc.details}}, status_code=exc.status,
                             headers={"x-router-request-id": ident} if ident else None)
 
     @app.get("/health")
@@ -100,6 +100,7 @@ def create_app(config=None, providers=None, state=None, api_key=None):
                 "classifier": {"mode": config.classifier.mode, "route": config.classifier.route,
                                "fallback_route": config.classifier.fallback_route,
                                "probability_threshold": config.classifier.probability_threshold},
+                "model_capabilities": {name: await engine.capabilities.get(name, refresh=False) for name in config.routes},
                 "backends": {k: {"enabled": v.enabled, "subscription": v.subscription,
                                  "quota_used_percent": await providers.quota(k) if v.enabled and v.subscription else None}
                              for k, v in config.backends.items()}}
@@ -154,9 +155,13 @@ def create_app(config=None, providers=None, state=None, api_key=None):
             record_alias(ident, body)
             decision = await engine.choose(body, session, invoke, ident)
             category = config.categories[decision.category]
+            contexts = [await engine.context_details(route, body) for route in category.routes]
+            for context in contexts:
+                state.event(ident, 'context', context['route'], json.dumps(context))
             state.end_request(ident, "completed")
             return JSONResponse({"category": decision.category, "reason": decision.reason, "effort": category.effort,
-                    "candidate_routes": category.routes, "classifier_invoked_if_needed": invoke}, headers={"x-router-request-id": ident})
+                    "candidate_routes": category.routes, "context": contexts,
+                    "classifier_invoked_if_needed": invoke}, headers={"x-router-request-id": ident})
         except BaseException as exc:
             state.end_request(ident, failure_status(exc), type(exc).__name__)
             raise
