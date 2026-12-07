@@ -1,4 +1,4 @@
-"""Optional read-only dashboard. No provider calls or independent accounting."""
+"""Optional dashboard with explicitly enabled configuration administration."""
 import asyncio
 from contextlib import contextmanager, closing
 import hmac
@@ -115,7 +115,7 @@ def read_data(config, operation, filters=None, before=None, request_id=None):
                 "generated_at": time.time()}
 
 
-def create_dashboard(config, key, updates):
+def create_dashboard(config, key, updates, runtime=None):
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -124,10 +124,26 @@ def create_dashboard(config, key, updates):
             token = request.headers.get("authorization", "").removeprefix("Bearer ")
             if not hmac.compare_digest(token.encode(), key.encode()):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if request.method not in {'GET', 'HEAD', 'OPTIONS'}:
+                origin = request.headers.get('origin')
+                expected = str(request.base_url).rstrip('/')
+                if (origin is not None and origin != expected) or request.headers.get('sec-fetch-site') == 'cross-site':
+                    return JSONResponse({'error': 'Cross-origin changes are not allowed'}, status_code=403)
         response = await call_next(request)
         response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"})
         return response
+
+    if config.dashboard.editor_enabled and runtime and config._source_path:
+        from .admin import install_admin
+        install_admin(app, runtime)
+    if runtime:
+        from .model_info import install_model_info
+        install_model_info(app, runtime, updates.notify)
+
+    @app.get('/api/features')
+    async def features():
+        return {'editor': hasattr(app.state, 'config_store'), 'model_explorer': hasattr(app.state, 'model_info')}
 
     @app.get("/")
     async def index():
@@ -135,7 +151,7 @@ def create_dashboard(config, key, updates):
 
     @app.get("/assets/{name}")
     async def asset(name: str):
-        if name not in {"dashboard.js", "dashboard.css"}:
+        if name not in {"dashboard.js", "dashboard.css", "portal.js", "portal.css"}:
             raise HTTPException(404)
         return FileResponse(ASSETS / name)
 
@@ -174,7 +190,7 @@ def create_dashboard(config, key, updates):
     return app
 
 
-async def start_dashboard(config, state):
+async def start_dashboard(config, state, runtime=None):
     """Failure is isolated from routing, including bind errors."""
     import uvicorn
     key = os.environ.get("PIRATEMAP_DASHBOARD_KEY", "")
@@ -189,7 +205,8 @@ async def start_dashboard(config, state):
             @contextmanager
             def capture_signals(self):
                 yield
-        server = DashboardServer(uvicorn.Config(create_dashboard(config, key, updates), access_log=False, log_level="warning"))
+        dashboard_app = create_dashboard(config, key, updates, runtime)
+        server = DashboardServer(uvicorn.Config(dashboard_app, access_log=False, log_level="warning"))
         server.dashboard_updates = updates
         async def run():
             try:
@@ -198,6 +215,10 @@ async def start_dashboard(config, state):
                 LOG.exception("Dashboard stopped; inference remains available")
             finally:
                 state.dashboard_notify = None
+                if hasattr(dashboard_app.state, 'auth_jobs'):
+                    await dashboard_app.state.auth_jobs.close()
+                if hasattr(dashboard_app.state, 'model_info'):
+                    await dashboard_app.state.model_info.close()
                 sock.close()
         task = asyncio.create_task(run())
         state.dashboard_notify = updates.notify

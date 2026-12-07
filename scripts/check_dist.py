@@ -12,8 +12,10 @@ for path in artifacts:
             names = archive.namelist()
             assert "piratemap/templates/config.example.yaml" in names
             assert "piratemap/templates/.env.example" in names
-            for asset in ("index.html", "dashboard.css", "dashboard.js"):
+            for asset in ("index.html", "dashboard.css", "dashboard.js", "portal.css", "portal.js"):
                 assert "piratemap/web/" + asset in names
+            assert 'piratemap/data/researched-models.json' in names
+            assert 'piratemap/data/local-classification.json' in names
     else:
         with tarfile.open(path) as archive:
             names = archive.getnames()

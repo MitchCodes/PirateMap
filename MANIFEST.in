@@ -6,3 +6,8 @@ recursive-include scripts *.py
 recursive-include tests *.py
 recursive-include piratemap/templates *.yaml .env.example
 recursive-include piratemap/web *.html *.css *.js
+recursive-include piratemap/data *.json
+include portal/package.json portal/package-lock.json portal/tsconfig.json portal/vite.config.js portal/playwright.config.ts
+recursive-include portal/src *.tsx *.ts *.js *.css
+recursive-include portal/tests *.mjs
+recursive-include portal/e2e *.ts

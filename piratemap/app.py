@@ -12,6 +12,7 @@ from .engine import Engine, RoutingError, aggregate, session_key
 from .providers import Providers, UpstreamError
 from .state import State
 from . import __version__
+from .runtime import Runtime, RuntimeMiddleware, RuntimeView
 
 
 class Message(BaseModel):
@@ -36,8 +37,12 @@ def create_app(config=None, providers=None, state=None, api_key=None):
     if not api_key or len(api_key) < 24:
         raise RuntimeError("Set a random PIRATEMAP_API_KEY of at least 24 characters")
     state = state or State(config.database)
-    providers = providers or Providers(config)
-    engine = Engine(config, state, providers)
+    credentials = None
+    if config._source_path:
+        from .credential_store import SecretStore
+        credentials = SecretStore(config._source_path).resolve(config)
+    runtime = Runtime(config, state, providers, credentials)
+    config, providers, engine = (RuntimeView(runtime, name) for name in ('config', 'providers', 'engine'))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -45,17 +50,18 @@ def create_app(config=None, providers=None, state=None, api_key=None):
         dashboard = None
         if config.dashboard.enabled:
             from .dashboard import start_dashboard
-            dashboard = await start_dashboard(config, state)
+            dashboard = await start_dashboard(config, state, runtime=runtime)
         try:
             yield
         finally:
             if dashboard:
                 from .dashboard import stop_dashboard
                 await stop_dashboard(dashboard)
-            await providers.close()
+            await runtime.close()
 
     app = FastAPI(title="PirateMap", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.engine = engine
+    app.state.runtime = runtime
 
     @app.middleware("http")
     async def auth_and_limits(request, call_next):
@@ -64,6 +70,10 @@ def create_app(config=None, providers=None, state=None, api_key=None):
             if not hmac.compare_digest(token.encode(), api_key.encode()):
                 return JSONResponse({"error": {"message": "Unauthorized"}}, status_code=401)
         return await call_next(request)
+
+    # The outer ASGI wrapper holds the generation until every streaming chunk
+    # has been sent (BaseHTTPMiddleware alone releases it too early).
+    app.add_middleware(RuntimeMiddleware, runtime=runtime)
 
     async def read(request):
         raw = bytearray()
@@ -131,6 +141,7 @@ def create_app(config=None, providers=None, state=None, api_key=None):
     def begin_trace(request, kind):
         session = session_key(request.headers.get("x-piratemap-session-id", request.headers.get("x-hermes-session-id", "")))
         ident = state.begin_request(kind, session)
+        state.event(ident, 'configuration', detail=runtime.selected().revision)
         request.state.trace_id = ident
         return ident, session
 

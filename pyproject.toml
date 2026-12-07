@@ -1,6 +1,6 @@
 [project]
 name = "piratemap-router"
-version = "0.6.0"
+version = "0.7.0"
 description = "Local policy router for Hermes with configurable categories and subscription reserves"
 readme = "README.md"
 license = "MIT"
@@ -9,7 +9,7 @@ authors = [{name = "PirateMap contributors"}]
 keywords = ["llm", "routing", "hermes", "openrouter", "model-router"]
 classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Operating System :: OS Independent", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
 requires-python = ">=3.11"
-dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "httpx>=0.27,<1", "pydantic>=2.10,<3", "PyYAML>=6,<7", "python-dotenv>=1,<2", "tiktoken>=0.8,<1"]
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "httpx>=0.27,<1", "pydantic>=2.10,<3", "PyYAML>=6,<7", "ruamel.yaml>=0.18,<0.19", "python-dotenv>=1,<2", "tiktoken>=0.8,<1"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2"]
@@ -33,4 +33,4 @@ build-backend = "setuptools.build_meta"
 include = ["piratemap*"]
 
 [tool.setuptools.package-data]
-piratemap = ["templates/*.yaml", "templates/.env.example", "web/*.html", "web/*.css", "web/*.js"]
+piratemap = ["templates/*.yaml", "templates/.env.example", "web/*.html", "web/*.css", "web/*.js", "data/*.json"]

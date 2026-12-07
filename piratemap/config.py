@@ -1,6 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, PrivateAttr
 import yaml
 
 
@@ -14,6 +15,7 @@ class Backend(Strict):
     subscription: bool = False
     base_url: str = ""
     key_env: str = ""
+    credential_ref: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$')
     quota: Literal["codex", "claude_code", "unknown"] = "unknown"
     daily_token_limit: int = Field(default=500000, gt=0)
     token_limit_policy: Literal["always", "unknown_quota"] = "always"
@@ -36,6 +38,7 @@ class Route(Strict):
 
 
 class Category(Strict):
+    routing_order: Literal["subscription_first", "configured"] = "subscription_first"
     description: str
     effort: str | None = None
     routes: list[str] = Field(min_length=1)
@@ -72,10 +75,12 @@ class Limits(Strict):
 
 class Dashboard(Strict):
     enabled: bool = False
+    editor_enabled: bool = False
     host: str = Field(default="0.0.0.0", min_length=1)
 
 
 class Config(Strict):
+    _source_path: Path | None = PrivateAttr(default=None)
     dashboard: Dashboard = Field(default_factory=Dashboard)
     backends: dict[str, Backend]
     routes: dict[str, Route]
@@ -116,6 +121,8 @@ class Config(Strict):
                 if backend.adapter != "openai" or backend.subscription or backend.base_url.rstrip("/") != "https://openrouter.ai/api/v1":
                     raise ValueError("Decisions require the OpenRouter HTTPS backend")
         for backend in self.backends.values():
+            if backend.base_url and (urlsplit(backend.base_url).username or urlsplit(backend.base_url).password or urlsplit(backend.base_url).query or urlsplit(backend.base_url).fragment):
+                raise ValueError('Store credentials separately; connection URLs must not contain user info, queries or fragments')
             if backend.adapter == "openai" and not backend.base_url.startswith(("https://", "http://127.0.0.1:", "http://localhost:")):
                 raise ValueError("Backend must use HTTPS or loopback HTTP")
         return self
@@ -124,6 +131,11 @@ class Config(Strict):
 def load_config(path: str) -> Config:
     config_path = Path(path).expanduser().resolve()
     config = Config.model_validate(yaml.safe_load(config_path.read_text(encoding="utf-8")))
+    return resolve_paths(config, config_path)
+
+
+def resolve_paths(config: Config, config_path: Path) -> Config:
+    config._source_path = config_path
     for field in ("hermes_python", "hermes_source", "hermes_home", "database"):
         value = getattr(config, field)
         if value:

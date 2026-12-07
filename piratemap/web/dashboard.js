@@ -20,10 +20,10 @@ function params() {
   } else if (range !== 'today') p.set('start',Date.now()/1000 - Number(range));
   return p;
 }
-async function api(path) {
-  const r = await fetch(path,{headers:{Authorization:'Bearer '+key},signal:abort.signal});
+async function api(path, options={}) {
+  const r = await fetch(path,{...options,headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...(options.headers||{})},signal:abort.signal});
   if (r.status === 401) { signout(); throw Error('Dashboard key was rejected.'); }
-  if (!r.ok) throw Error('Dashboard query failed ('+r.status+'). Check filters or reconnect.');
+  if (!r.ok) {const data=await r.json().catch(()=>({}));throw Error((data.error||data.detail||'Request failed ('+r.status+')')+(data.fields?.length?' � '+data.fields.map(f=>f.path+': '+f.message).join('; '):''));}
   return r.json();
 }
 function chart(id, rows, field, dollars=false) {
@@ -89,8 +89,8 @@ async function connect(g) {
   if(!key||g!==generation)return;$('connection').textContent='Disconnected · reconnecting…';await new Promise(resolve=>setTimeout(resolve,retry));retry=Math.min(retry*2,10000);
   }
 }
-function signout(){generation++;key='';if(abort)abort.abort();$('key').value='';$('login').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;$('connection').textContent='Signed out';selected='';before='';}
-$('login').addEventListener('submit',e=>{e.preventDefault();key=$('key').value;$('key').value='';abort=new AbortController();generation++;connect(generation);});
+function signout(){window.dispatchEvent(new CustomEvent('piratemap-session',{detail:null}));generation++;key='';if(abort)abort.abort();$('key').value='';$('login').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;$('connection').textContent='Signed out';selected='';before='';}
+$('login').addEventListener('submit',e=>{e.preventDefault();key=$('key').value;$('key').value='';abort=new AbortController();generation++;api('/api/features').then(features=>window.dispatchEvent(new CustomEvent('piratemap-session',{detail:{api,features,session:generation}}))).catch(e=>{$('error').textContent=e.message;});connect(generation);});
 $('logout').addEventListener('click',signout);
 for(const id of ['range','start','end','route','backend','category','status','kind'])$(id).addEventListener('change',()=>{generation++;before='';$('start-label').hidden=$('end-label').hidden=$('start').disabled=$('end').disabled=$('range').value!=='custom';if(key){abort.abort();abort=new AbortController();connect(generation);}refresh();});
 $('older').addEventListener('click',()=>{before=next;refresh();});$('newest').addEventListener('click',()=>{before='';refresh();});$('close-detail').addEventListener('click',()=>{selected='';$('detail').hidden=true;});

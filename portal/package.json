@@ -1,0 +1,22 @@
+{
+  "name": "piratemap-portal",
+  "private": true,
+  "version": "0.7.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "prettier": "^3.10.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

@@ -27,6 +27,10 @@ build/
 dist/
 .coverage*
 htmlcov/
+node_modules/
+test-results/
+playwright-report/
+.piratemap/
 # Editors / OS
 .idea/
 .vscode/

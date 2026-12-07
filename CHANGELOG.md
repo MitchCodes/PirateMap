@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — Configuration editor and Model Explorer
+
+- Optional dashboard administration with forms, YAML drafts, validated review/apply, revision history and draining request generations.
+- Reference-safe connection, route and category editing, exact fallback ordering, write-only API credentials and provider-owned login jobs.
+- Model discovery, attributed cost/context/benchmark details, pricing tiers, comparisons and explicit budgeted model tests.
+- Persistent advisory caches with long TTLs, stale results, conditional refresh and rate-limit backoff; researched and local-evaluation fallbacks.
+- Bundled React/TypeScript portal, accessible mobile layouts and browser regression tests.
+
+
 ## 0.6.0 — Model-aware context windows
 
 - Discover backend-specific context and output limits with persistent metadata caching.

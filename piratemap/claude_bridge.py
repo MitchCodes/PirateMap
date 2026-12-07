@@ -51,6 +51,14 @@ def main(emit):
     plugin = sys.modules[type(profile).__module__]
     request = json.loads(sys.stdin.readline() or '{}')
     if sys.argv[1] == 'catalog':
+        if request.get('full'):
+            rows = profile.discover_models()
+            if rows is None:
+                raise RuntimeError('Account model catalog unavailable')
+            emit({'models': [{**{key: row[key] for key in ('id', 'label', 'note') if key in row},
+                              'context_window_tokens': profile.get_model_context_length(row['id'])}
+                             for row in rows if isinstance(row, dict) and row.get('id')]})
+            return
         emit({'models': [{'id': model, 'context_window_tokens': profile.get_model_context_length(model)}
                          for model in request.get('models', [])]})
         return

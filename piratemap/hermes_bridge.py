@@ -41,7 +41,8 @@ def main():
             r.raise_for_status()
             data = r.json()
         emit({"models": [{"id": m.get("slug"), "context_window_tokens": m.get("context_window"),
-                          "max_input_tokens": m.get("max_input_tokens"), "max_output_tokens": m.get("max_output_tokens")}
+                          "max_input_tokens": m.get("max_input_tokens"), "max_output_tokens": m.get("max_output_tokens"),
+                          **({key: m[key] for key in ('display_name', 'description', 'supported_reasoning_levels', 'input_modalities', 'supports_image_detail_original') if key in m} if request.get('full') else {})}
                          for m in data.get("models", [])]})
         return
     from agent.codex_responses_adapter import _chat_messages_to_responses_input, _responses_tools

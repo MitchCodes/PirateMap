@@ -1,0 +1,1340 @@
+{
+  "version": 1,
+  "researched_at": "2026-12-07",
+  "source_url": "https://openrouter.ai/api/v1/models",
+  "benchmark_source_url": "https://openrouter.ai/api/v1/benchmarks",
+  "models": {
+    "openai/gpt-6.2-astra": {
+      "id": "openai/gpt-6.2-astra",
+      "canonical_slug": "openai/gpt-6.2-astra-20261117",
+      "name": "OpenAI: GPT-6.2 Astra",
+      "created": 1794938423,
+      "context_length": 1050000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000008",
+        "completion": "0.00004",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000004",
+        "input_cache_write": "0.00001",
+        "overrides": [
+          {
+            "min_prompt_tokens": 272000,
+            "prompt": "0.000016",
+            "completion": "0.00006",
+            "input_cache_read": "0.0000008",
+            "input_cache_write": "0.00002"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1050000,
+        "max_completion_tokens": 128000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "reasoning": {
+        "mandatory": true,
+        "default_enabled": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ],
+        "default_effort": "medium"
+      }
+    },
+    "openai/gpt-6.2-sol": {
+      "id": "openai/gpt-6.2-sol",
+      "canonical_slug": "openai/gpt-6.2-sol-20261117",
+      "name": "OpenAI: GPT-6.2 Sol",
+      "created": 1794938371,
+      "context_length": 1050000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000002",
+        "completion": "0.00001",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000001",
+        "input_cache_write": "0.0000025",
+        "overrides": [
+          {
+            "min_prompt_tokens": 272000,
+            "prompt": "0.000004",
+            "completion": "0.000015",
+            "input_cache_read": "0.0000002",
+            "input_cache_write": "0.000005"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1050000,
+        "max_completion_tokens": 128000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "reasoning": {
+        "mandatory": true,
+        "default_enabled": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low"
+        ],
+        "default_effort": "medium"
+      }
+    },
+    "openai/gpt-6-luna": {
+      "id": "openai/gpt-6-luna",
+      "canonical_slug": "openai/gpt-6-luna-20260922",
+      "name": "OpenAI: GPT-6 Luna",
+      "created": 1790100786,
+      "context_length": 1050000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "GPT",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.0000001",
+        "completion": "0.0000005",
+        "web_search": "0.01",
+        "input_cache_read": "0.00000001",
+        "input_cache_write": "0.000000125",
+        "overrides": [
+          {
+            "min_prompt_tokens": 272000,
+            "prompt": "0.0000002",
+            "completion": "0.00000075",
+            "input_cache_read": "0.00000002",
+            "input_cache_write": "0.00000025"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1050000,
+        "max_completion_tokens": 128000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "reasoning": {
+        "mandatory": false,
+        "default_enabled": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low",
+          "none"
+        ],
+        "default_effort": "medium"
+      }
+    },
+    "anthropic/claude-opus-4.5": {
+      "id": "anthropic/claude-opus-4.5",
+      "canonical_slug": "anthropic/claude-4.5-opus-20251124",
+      "name": "Anthropic: Claude Opus 4.5",
+      "created": 1764010580,
+      "context_length": 200000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000005",
+        "completion": "0.000025",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000005",
+        "input_cache_write": "0.00000625",
+        "input_cache_write_1h": "0.00001"
+      },
+      "top_provider": {
+        "context_length": 200000,
+        "max_completion_tokens": 64000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "verbosity"
+      ],
+      "reasoning": {
+        "mandatory": false
+      }
+    },
+    "anthropic/claude-haiku-4.5": {
+      "id": "anthropic/claude-haiku-4.5",
+      "canonical_slug": "anthropic/claude-4.5-haiku-20251001",
+      "name": "Anthropic: Claude Haiku 4.5",
+      "created": 1760547638,
+      "context_length": 200000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000001",
+        "completion": "0.000005",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000001",
+        "input_cache_write": "0.00000125",
+        "input_cache_write_1h": "0.000002"
+      },
+      "top_provider": {
+        "context_length": 200000,
+        "max_completion_tokens": 64000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "reasoning": {
+        "mandatory": false
+      }
+    },
+    "anthropic/claude-sonnet-4.5": {
+      "id": "anthropic/claude-sonnet-4.5",
+      "canonical_slug": "anthropic/claude-4.5-sonnet-20250929",
+      "name": "Anthropic: Claude Sonnet 4.5",
+      "created": 1759161676,
+      "context_length": 1000000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "tokenizer": "Claude",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000003",
+        "completion": "0.000015",
+        "web_search": "0.01",
+        "input_cache_read": "0.0000003",
+        "input_cache_write": "0.00000375",
+        "input_cache_write_1h": "0.000006",
+        "overrides": [
+          {
+            "min_prompt_tokens": 200000,
+            "prompt": "0.000006",
+            "completion": "0.0000225",
+            "input_cache_read": "0.0000006",
+            "input_cache_write": "0.0000075",
+            "input_cache_write_1h": "0.000012"
+          }
+        ]
+      },
+      "top_provider": {
+        "context_length": 1000000,
+        "max_completion_tokens": 64000,
+        "is_moderated": true
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "temperature",
+        "tool_choice",
+        "tools",
+        "top_k",
+        "top_p"
+      ],
+      "reasoning": {
+        "mandatory": false
+      }
+    },
+    "typesafe/jev-1.14": {
+      "id": "typesafe/jev-1.14",
+      "canonical_slug": "typesafe/jev-1.14-20261014",
+      "name": "TypeSafe: Jev 1.14",
+      "created": 1792021417,
+      "context_length": 262144,
+      "architecture": {
+        "modality": "text+image->decisions",
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "output_modalities": [
+          "decisions"
+        ],
+        "tokenizer": "Other",
+        "instruct_type": null
+      },
+      "pricing": {
+        "prompt": "0.000000042",
+        "completion": "0"
+      },
+      "top_provider": {
+        "context_length": 262144,
+        "max_completion_tokens": 235929,
+        "is_moderated": false
+      },
+      "supported_parameters": []
+    }
+  },
+  "benchmarks": {
+    "data": [
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "openai/gpt-6.2-astra-20261117",
+        "display_name": "GPT-6.2 Astra (Xhigh)",
+        "intelligence_index": 62,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": 61,
+        "strategy_and_ops_index": 63,
+        "legal_index": 59,
+        "healthcare_and_medical_index": 57,
+        "engineering_index": 67,
+        "economics_index": 61,
+        "cyber_index": 41,
+        "openness_index": null,
+        "multilingual_index": null,
+        "decision_index": null,
+        "pricing": {
+          "prompt": "0.000024",
+          "completion": "0.00012"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "openai/gpt-6.2-sol-20261117",
+        "display_name": "GPT-6.2 Sol (Max)",
+        "intelligence_index": 57,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": 57,
+        "strategy_and_ops_index": 59,
+        "legal_index": 55,
+        "healthcare_and_medical_index": 53,
+        "engineering_index": 61,
+        "economics_index": 57,
+        "cyber_index": 38,
+        "openness_index": null,
+        "multilingual_index": null,
+        "decision_index": null,
+        "pricing": {
+          "prompt": "0.000006",
+          "completion": "0.00003"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "openai/gpt-6-luna-20260922",
+        "display_name": "GPT-6 Luna (Max)",
+        "intelligence_index": 28,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": 34,
+        "strategy_and_ops_index": 43,
+        "legal_index": 32,
+        "healthcare_and_medical_index": 35,
+        "engineering_index": 33,
+        "economics_index": 35,
+        "cyber_index": 53,
+        "openness_index": null,
+        "multilingual_index": null,
+        "decision_index": 76,
+        "pricing": {
+          "prompt": "0.0000002",
+          "completion": "0.000001"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude 4.5 Haiku (Reasoning)",
+        "intelligence_index": 7,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": 19,
+        "strategy_and_ops_index": 11,
+        "legal_index": 18,
+        "healthcare_and_medical_index": 12,
+        "engineering_index": 17,
+        "economics_index": 19,
+        "cyber_index": null,
+        "openness_index": 11,
+        "multilingual_index": 83,
+        "decision_index": null,
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5 (Non-reasoning)",
+        "intelligence_index": null,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": null,
+        "strategy_and_ops_index": null,
+        "legal_index": null,
+        "healthcare_and_medical_index": null,
+        "engineering_index": null,
+        "economics_index": null,
+        "cyber_index": null,
+        "openness_index": 11,
+        "multilingual_index": 91,
+        "decision_index": null,
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude 4.5 Sonnet (Non-reasoning)",
+        "intelligence_index": null,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": null,
+        "strategy_and_ops_index": null,
+        "legal_index": null,
+        "healthcare_and_medical_index": null,
+        "engineering_index": null,
+        "economics_index": null,
+        "cyber_index": null,
+        "openness_index": 11,
+        "multilingual_index": 89,
+        "decision_index": null,
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "artificial-analysis",
+        "model_permaslug": "typesafe/jev-1.14-20261014",
+        "display_name": "Jev 1.14",
+        "intelligence_index": null,
+        "coding_index": null,
+        "agentic_index": null,
+        "finance_and_accounting_index": null,
+        "strategy_and_ops_index": null,
+        "legal_index": null,
+        "healthcare_and_medical_index": null,
+        "engineering_index": null,
+        "economics_index": null,
+        "cyber_index": null,
+        "openness_index": null,
+        "multilingual_index": null,
+        "decision_index": 66,
+        "pricing": {
+          "prompt": "0.000000042",
+          "completion": "0"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "website",
+        "elo": 1287,
+        "win_rate": 59.7,
+        "avg_generation_time_ms": 134664,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "codecategories",
+        "elo": 1284,
+        "win_rate": 59.6,
+        "avg_generation_time_ms": 123057,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "dataviz",
+        "elo": 1234,
+        "win_rate": 58.5,
+        "avg_generation_time_ms": 92708,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "website",
+        "elo": 1229,
+        "win_rate": 51.8,
+        "avg_generation_time_ms": 107883,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "website",
+        "elo": 1229,
+        "win_rate": 51.8,
+        "avg_generation_time_ms": 102194,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "codecategories",
+        "elo": 1225,
+        "win_rate": 51.5,
+        "avg_generation_time_ms": 98414,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "codecategories",
+        "elo": 1224,
+        "win_rate": 51.4,
+        "avg_generation_time_ms": 93811,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "svg",
+        "elo": 1222,
+        "win_rate": 58.8,
+        "avg_generation_time_ms": 31972,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "uicomponent",
+        "elo": 1218,
+        "win_rate": 58.2,
+        "avg_generation_time_ms": 98879,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "gamedev",
+        "elo": 1196,
+        "win_rate": 59.3,
+        "avg_generation_time_ms": 125175,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "asciiart",
+        "elo": 1181,
+        "win_rate": 55.9,
+        "avg_generation_time_ms": 47871,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "3d",
+        "elo": 1176,
+        "win_rate": 58.9,
+        "avg_generation_time_ms": 86307,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Claude Opus 4.5",
+        "arena": "models",
+        "category": "asciiart",
+        "elo": 1163,
+        "win_rate": 54.2,
+        "avg_generation_time_ms": 48097,
+        "tournament_stats": {
+          "first_place": 7189,
+          "second_place": 5618,
+          "third_place": 3963,
+          "fourth_place": 1714,
+          "total": 18484
+        },
+        "pricing": {
+          "prompt": "0.000005",
+          "completion": "0.000025"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "website",
+        "elo": 1162,
+        "win_rate": 45.2,
+        "avg_generation_time_ms": 52213,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "dataviz",
+        "elo": 1159,
+        "win_rate": 47.4,
+        "avg_generation_time_ms": 73729,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "svg",
+        "elo": 1157,
+        "win_rate": 52.2,
+        "avg_generation_time_ms": 26651,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "codecategories",
+        "elo": 1156,
+        "win_rate": 44.9,
+        "avg_generation_time_ms": 48013,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "asciiart",
+        "elo": 1151,
+        "win_rate": 51.4,
+        "avg_generation_time_ms": 55462,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "uicomponent",
+        "elo": 1151,
+        "win_rate": 49.4,
+        "avg_generation_time_ms": 78991,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "dataviz",
+        "elo": 1150,
+        "win_rate": 46,
+        "avg_generation_time_ms": 73780,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "svg",
+        "elo": 1148,
+        "win_rate": 48.9,
+        "avg_generation_time_ms": 27572,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "uicomponent",
+        "elo": 1140,
+        "win_rate": 47.4,
+        "avg_generation_time_ms": 83885,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "gamedev",
+        "elo": 1132,
+        "win_rate": 51,
+        "avg_generation_time_ms": 96546,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "gamedev",
+        "elo": 1130,
+        "win_rate": 50.5,
+        "avg_generation_time_ms": 96496,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5",
+        "arena": "models",
+        "category": "3d",
+        "elo": 1119,
+        "win_rate": 51.4,
+        "avg_generation_time_ms": 66398,
+        "tournament_stats": {
+          "first_place": 6311,
+          "second_place": 6926,
+          "third_place": 6268,
+          "fourth_place": 3310,
+          "total": 22815
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "dataviz",
+        "elo": 1117,
+        "win_rate": 45.8,
+        "avg_generation_time_ms": 39059,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Claude Sonnet 4.5 (Thinking)",
+        "arena": "models",
+        "category": "3d",
+        "elo": 1115,
+        "win_rate": 50.8,
+        "avg_generation_time_ms": 62563,
+        "tournament_stats": {
+          "first_place": 6271,
+          "second_place": 6577,
+          "third_place": 6118,
+          "fourth_place": 3310,
+          "total": 22276
+        },
+        "pricing": {
+          "prompt": "0.0000033",
+          "completion": "0.0000165"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "asciiart",
+        "elo": 1106,
+        "win_rate": 47.5,
+        "avg_generation_time_ms": 11023,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "uicomponent",
+        "elo": 1079,
+        "win_rate": 42.7,
+        "avg_generation_time_ms": 37500,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "svg",
+        "elo": 1067,
+        "win_rate": 39.1,
+        "avg_generation_time_ms": 11569,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "gamedev",
+        "elo": 1062,
+        "win_rate": 44.5,
+        "avg_generation_time_ms": 47179,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "design-arena",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Claude Haiku 4.5",
+        "arena": "models",
+        "category": "3d",
+        "elo": 1032,
+        "win_rate": 41,
+        "avg_generation_time_ms": 29745,
+        "tournament_stats": {
+          "first_place": 3862,
+          "second_place": 4747,
+          "third_place": 5795,
+          "fourth_place": 3575,
+          "total": 17979
+        },
+        "pricing": {
+          "prompt": "0.0000011",
+          "completion": "0.0000055"
+        }
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "openai/gpt-6-luna-20260922",
+        "display_name": "OpenAI: GPT-6 Luna",
+        "benchmark_type": "gpqa_diamond",
+        "accuracy": 0.873737,
+        "accuracy_stddev": null,
+        "avg_cost_per_task": 0.0029526111111111116,
+        "total_tasks": 198,
+        "last_run_timestamp": "2026-10-01T08:23:37.659Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Anthropic: Claude Opus 4.5",
+        "benchmark_type": "gpqa_diamond",
+        "accuracy": 0.862584125,
+        "accuracy_stddev": 0.009332953115674324,
+        "avg_cost_per_task": 0.8412560606060606,
+        "total_tasks": 1584,
+        "last_run_timestamp": "2026-10-31T08:13:57.628Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Anthropic: Claude Sonnet 4.5",
+        "benchmark_type": "gpqa_diamond",
+        "accuracy": 0.815235625,
+        "accuracy_stddev": 0.006720787824680572,
+        "avg_cost_per_task": 0.3129647929292929,
+        "total_tasks": 1584,
+        "last_run_timestamp": "2026-10-31T08:15:24.404Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Anthropic: Claude Haiku 4.5",
+        "benchmark_type": "gpqa_diamond",
+        "accuracy": 0.73400675,
+        "accuracy_stddev": 0.007434247940276124,
+        "avg_cost_per_task": 0.19021184974747474,
+        "total_tasks": 1584,
+        "last_run_timestamp": "2026-10-31T08:20:09.279Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-opus-20251124",
+        "display_name": "Anthropic: Claude Opus 4.5",
+        "benchmark_type": "tau_bench_verified_airline",
+        "accuracy": 0.7575,
+        "accuracy_stddev": 0.024706611802309108,
+        "avg_cost_per_task": 0.5340757325000001,
+        "total_tasks": 400,
+        "last_run_timestamp": "2026-10-31T11:55:38.336Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-sonnet-20250929",
+        "display_name": "Anthropic: Claude Sonnet 4.5",
+        "benchmark_type": "tau_bench_verified_airline",
+        "accuracy": 0.726666625,
+        "accuracy_stddev": 0.029999861111918096,
+        "avg_cost_per_task": 0.3301099175,
+        "total_tasks": 400,
+        "last_run_timestamp": "2026-10-31T12:49:56.822Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "openai/gpt-6-luna-20260922",
+        "display_name": "OpenAI: GPT-6 Luna",
+        "benchmark_type": "tau_bench_verified_airline",
+        "accuracy": 0.673333,
+        "accuracy_stddev": null,
+        "avg_cost_per_task": 0.00928508,
+        "total_tasks": 50,
+        "last_run_timestamp": "2026-10-01T08:00:22.469Z"
+      },
+      {
+        "source": "openrouter",
+        "model_permaslug": "anthropic/claude-4.5-haiku-20251001",
+        "display_name": "Anthropic: Claude Haiku 4.5",
+        "benchmark_type": "tau_bench_verified_airline",
+        "accuracy": 0.6607406666666666,
+        "accuracy_stddev": 0.02656363532266536,
+        "avg_cost_per_task": 0.11443234444444444,
+        "total_tasks": 450,
+        "last_run_timestamp": "2026-11-17T13:39:09.945Z"
+      }
+    ],
+    "meta": {
+      "as_of": "2026-12-07T00:00:32.248Z",
+      "version": "v1",
+      "source": null,
+      "source_url": null,
+      "citation": null,
+      "model_count": 358,
+      "task_type": null
+    }
+  },
+  "benchmark_aliases": {
+    "codex": {
+      "gpt-6-luna": "openai/gpt-6-luna",
+      "gpt-6.2-sol": "openai/gpt-6.2-sol",
+      "gpt-6.2-astra": "openai/gpt-6.2-astra"
+    },
+    "litellm": {
+      "github_copilot/gpt-6-luna": "openai/gpt-6-luna",
+      "github_copilot/gpt-6.2-sol": "openai/gpt-6.2-sol",
+      "github_copilot/claude-haiku-4.5": "anthropic/claude-haiku-4.5"
+    },
+    "claude_code": {
+      "claude-haiku-4-5": "anthropic/claude-haiku-4.5",
+      "claude-sonnet-4-5": "anthropic/claude-sonnet-4.5",
+      "claude-opus-4-5": "anthropic/claude-opus-4.5"
+    }
+  },
+  "alias_policy": "Related public model evidence only. Subscription aliases do not guarantee the evaluated snapshot or harness; never transfer API prices or context limits."
+}

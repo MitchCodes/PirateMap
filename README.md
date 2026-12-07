@@ -10,7 +10,7 @@ chooses a model and reasoning effort, prefers eligible subscription routes, and
 falls back to paid APIs within configurable local spending guards.
 
 The routing policy belongs to you: ordinary YAML, an independent Python decision
-engine, and no paid gateway license. Version **0.6.0 is an early public preview**.
+engine, and no paid gateway license. Version **0.7.0 is an early public preview**.
 Install from this repository; these instructions do not assume a PyPI release.
 
 [Quick start](#quick-start) · [Connect Hermes](#connect-hermes) ·
@@ -675,8 +675,7 @@ dashboard:
 Generate a separate secret with `python -c "import secrets; print(secrets.token_urlsafe(32))"`
 and set `PIRATEMAP_DASHBOARD_KEY` in `.env` to that value (at least 24 characters).
 Run `piratemap check`, then restart `piratemap serve` or your service. Open
-`http://<router-host>:3183` and enter the dashboard key. This key grants only
-dashboard access, never inference access. The inference API keeps its existing port.
+`http://<router-host>:3183` and enter the dashboard key. This key grants dashboard access, including administration and explicit model tests when the editor is enabled. It is not the inference API key. The inference API keeps its existing port.
 
 The dashboard is disabled when its configuration is omitted or `enabled: false`.
 No dashboard listener, publisher, or background task runs in that case. When enabled,
@@ -693,8 +692,7 @@ request traces appears separately and cannot be filtered by request status or ki
 
 Tokens are labeled reported, partial, or estimated; streamed estimates update up to
 once per second. Accounting USD includes outstanding/retained reservations, not just
-settled charges. Subscription accounting excludes plan fees. The dashboard makes no
-model, quota, or pricing calls and stores no prompts or responses. History follows
+settled charges. Subscription accounting excludes plan fees. Traffic monitoring stores no prompts or responses. Model Explorer fetches cached metadata; only the explicit model-test action runs inference. History follows
 the existing database retention policy (no automatic purge).
 
 The browser holds the key only in memory; reloading requires signing in again.
@@ -771,3 +769,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and package builds,
 PirateMap's original code and artwork are **MIT licensed**. Third-party dependencies
 retain their licenses; see [integration acknowledgments](docs/THIRD_PARTY.md).
 PirateMap is independent of Hermes, OpenRouter, OpenAI, Anthropic, and GitHub.
+
+### Configuration editor and model details
+
+Enable `dashboard.editor_enabled: true` to configure connections, models, categories, classifier and limits from the existing portal on port 3183. Model Explorer shows cached pricing, context limits and attributed benchmark evidence. See [the editor guide](docs/configuration-editor.md) for revision handling, login flows, data sources and refresh policy.

@@ -136,6 +136,8 @@ class State:
             item["events"] = [dict(e) for e in self.db.execute(
                 "SELECT seq,ts,kind,route,detail FROM routing_events WHERE request_id=? ORDER BY seq", (item["id"],))]
             for event in item['events']:
+                if event['kind'] == 'configuration':
+                    item['config_revision'] = event['detail']
                 if event['kind'] == 'context':
                     try:
                         event['context'] = json.loads(event['detail'])

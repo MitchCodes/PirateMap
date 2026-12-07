@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -25,8 +26,11 @@ def compatible_payload(model, payload):
 
 
 class Providers:
-    def __init__(self, config):
+    def __init__(self, config, credentials=None):
         self.config = config
+        self.credentials = {name: os.environ.get(b.key_env, '') for name, b in config.backends.items()}
+        if credentials is not None:
+            self.credentials.update(credentials)
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15), follow_redirects=False)
         self.quotas = {}
         self.catalog = {}
@@ -37,18 +41,25 @@ class Providers:
     async def close(self):
         await self.http.aclose()
 
-    async def discover_capabilities(self, backend_name):
+    def has_credential(self, backend):
+        return bool(self.credentials.get(backend))
+
+    def capability_scope(self, backend):
+        value = json.dumps(self.config.backends[backend].model_dump(), sort_keys=True) + self.credentials.get(backend, '')
+        return backend + ':' + hashlib.sha256(value.encode()).hexdigest()[:24]
+
+    async def discover_capabilities(self, backend_name, full=False):
         from .context import minimum
         backend = self.config.backends[backend_name]
         if backend.adapter in ('codex', 'claude_code'):
             packets = [p async for p in self.bridge('catalog', {
-                'models': [r.model for r in self.config.routes.values() if r.backend == backend_name]
+                'models': [r.model for r in self.config.routes.values() if r.backend == backend_name], 'full': full
             }, adapter=backend.adapter)]
             rows = packets[0].get('models', []) if packets else []
             return {m['id']: {**m, 'source': backend.adapter + '_catalog'} for m in rows if isinstance(m, dict) and isinstance(m.get('id'), str)}
         prefix = ''
         if backend.adapter == 'litellm':
-            if not any(r.backend == backend_name and r.model.startswith('github_copilot/') for r in self.config.routes.values()):
+            if not full and not any(r.backend == backend_name and r.model.startswith('github_copilot/') for r in self.config.routes.values()):
                 return {}
             # Use the installed Copilot adapter's endpoint/auth helpers, never a
             # generic model-family table or a new interactive device login.
@@ -64,15 +75,15 @@ class Providers:
             prefix, source = 'github_copilot/', 'copilot_catalog'
         else:
             base = backend.base_url
-            key = os.environ.get(backend.key_env, '')
-            if backend.key_env and not key:
+            key = self.credentials.get(backend_name, '')
+            if (backend.key_env or backend.credential_ref) and not key:
                 raise UpstreamError(503, 'missing_credential')
             headers = {'Authorization': 'Bearer ' + key} if key else {}
             source = 'openrouter_catalog' if base.rstrip('/') == 'https://openrouter.ai/api/v1' else 'backend_catalog'
         response = await self.http.get(base.rstrip('/') + '/models', headers=headers, timeout=5)
         response.raise_for_status()
         rows = response.json()['data']
-        if source == 'openrouter_catalog' and any(r.backend == backend_name and r.protocol == 'decisions' for r in self.config.routes.values()):
+        if source == 'openrouter_catalog' and (full or any(r.backend == backend_name and r.protocol == 'decisions' for r in self.config.routes.values())):
             decisions = await self.http.get(base.rstrip('/') + '/models', params={'output_modalities': 'decisions'}, headers=headers, timeout=5)
             decisions.raise_for_status()
             rows = [*rows, *decisions.json()['data']]
@@ -88,6 +99,11 @@ class Providers:
                 'max_output_tokens': minimum(row.get('max_output_tokens'), top.get('max_completion_tokens'), limits.get('max_output_tokens')),
                 'source': source,
             }
+            if full:
+                result[prefix + row['id']].update({key: row[key] for key in (
+                    'name', 'description', 'canonical_slug', 'created', 'pricing', 'architecture',
+                    'supported_parameters', 'top_provider', 'context_length', 'capabilities', 'policy'
+                ) if key in row})
         return result
 
     async def bridge(self, action, body=None, adapter="codex"):
@@ -172,8 +188,8 @@ class Providers:
     async def decision(self, route_name, payload):
         route = self.config.routes[route_name]
         backend = self.config.backends[route.backend]
-        key = os.environ.get(backend.key_env, "")
-        if backend.key_env and not key:
+        key = self.credentials.get(route.backend, "")
+        if (backend.key_env or backend.credential_ref) and not key:
             raise UpstreamError(503, "missing_credential")
         try:
             response = await self.http.post(
@@ -224,8 +240,8 @@ class Providers:
                     raise UpstreamError(400, 'context_length_exceeded') from None
                 raise UpstreamError(getattr(exc, "status_code", 502) or 502, "sdk_provider_error") from None
             return
-        key = os.environ.get(backend.key_env, "")
-        if backend.key_env and not key:
+        key = self.credentials.get(route.backend, "")
+        if (backend.key_env or backend.credential_ref) and not key:
             raise UpstreamError(503, "missing_credential")
         payload["stream_options"] = {"include_usage": True}
         if "openrouter.ai" in backend.base_url:

@@ -5,8 +5,9 @@ hermes_source: ~/.hermes/hermes-agent
 hermes_home: ~/.hermes
 database: state/router.sqlite3
 
-# Optional read-only LAN dashboard on port 3183. Set its separate key in .env.
+# Optional LAN dashboard on port 3183. Set its separate key in .env.
 dashboard:
+  editor_enabled: false  # Existing dashboard key grants admin access when enabled
   enabled: false
   host: 0.0.0.0
 

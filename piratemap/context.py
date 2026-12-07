@@ -28,7 +28,8 @@ class Capabilities:
     async def get(self, route_name, refresh=True):
         route = self.config.routes[route_name]
         backend = route.backend
-        rows = self.state.cached_capabilities(backend)
+        scope = self.providers.capability_scope(backend) if hasattr(self.providers, 'capability_scope') else backend
+        rows = self.state.cached_capabilities(scope)
         now = time.time()
         latest = max([r['fetched_at'] for r in rows.values()] + [self.successes.get(backend, 0)])
         if refresh and self.config.backends[backend].enabled and now - latest >= 3600:
@@ -41,12 +42,12 @@ class Capabilities:
                         clean = {model: normalize(data, data.get('source', 'backend_catalog'))
                                  for model, data in discovered.items() if isinstance(model, str) and isinstance(data, dict)}
                         stamp = time.time()
-                        self.state.cache_capabilities(backend, clean, stamp)
+                        self.state.cache_capabilities(scope, clean, stamp)
                         self.successes[backend] = stamp
                     except Exception:
                         # A metadata outage must never disable inference or disclose credentials.
                         pass
-            rows = self.state.cached_capabilities(backend)
+            rows = self.state.cached_capabilities(scope)
         found = rows.get(route.model, {})
         stamp = found.get('fetched_at')
         valid = stamp is not None and 0 <= time.time() - stamp < 86400

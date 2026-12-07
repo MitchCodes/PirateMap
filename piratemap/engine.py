@@ -93,7 +93,7 @@ class Engine:
             name, reason = c.escalation_category, "reported_failures"
         elif has_image({"messages": [user]}):
             name, reason = c.image_category, "image_capability_rule"
-        elif old and old["turn_hash"] == turn_hash:
+        elif old and old["turn_hash"] == turn_hash and old['category'] in c.categories:
             name, reason = old["category"], "tool_sequence_affinity"
         else:
             name, reason = await self.classify(body, classify, request_id)
@@ -203,7 +203,9 @@ descriptions and apply to the latest requested action.
             raise RoutingError("backend_disabled")
         if self.cooldowns.get(route_name, 0) > time.time():
             raise RoutingError("route_cooling_down")
-        if backend.adapter == "openai" and backend.key_env and not os.environ.get(backend.key_env):
+        credential_present = (self.providers.has_credential(route.backend) if hasattr(self.providers, 'has_credential')
+                              else bool(os.environ.get(backend.key_env)))
+        if backend.adapter == "openai" and (backend.key_env or backend.credential_ref) and not credential_present:
             raise RoutingError("credential_missing")
         if has_image(body) and not route.vision:
             raise RoutingError("vision_not_supported")
@@ -280,7 +282,8 @@ descriptions and apply to the latest requested action.
         cfg = self.config
         routes = cfg.categories[decision.category].routes
         # Stable sort preserves administrator order within subscription / paid groups.
-        routes = sorted(routes, key=lambda r: not cfg.backends[cfg.routes[r].backend].subscription)
+        if cfg.categories[decision.category].routing_order == 'subscription_first':
+            routes = sorted(routes, key=lambda r: not cfg.backends[cfg.routes[r].backend].subscription)
         reasons = []
         context_failures = []
         other_failures = False
