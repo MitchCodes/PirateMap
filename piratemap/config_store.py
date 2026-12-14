@@ -35,15 +35,16 @@ def atomic_text(path, text, private=False):
     mode = 0o600 if private or not path.exists() else path.stat().st_mode & 0o777
     fd, temp = tempfile.mkstemp(prefix='.' + path.name, dir=path.parent)
     try:
-        os.chmod(temp, mode)
-        if private and os.name == 'nt':
-            import csv
-            import subprocess
-            identity = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], capture_output=True, text=True, check=True)
-            sid = next(csv.reader(identity.stdout.strip().splitlines()))[1]
-            subprocess.run(['icacls', temp, '/inheritance:r', '/grant:r', sid + ':(F)'],
-                           capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
+            os.chmod(temp, mode)
+            if private and os.name == 'nt':
+                import csv
+                import subprocess
+                identity = subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], capture_output=True, text=True, check=True,
+                                          creationflags=subprocess.CREATE_NO_WINDOW)
+                sid = next(csv.reader(identity.stdout.strip().splitlines()))[1]
+                subprocess.run(['icacls', temp, '/inheritance:r', '/grant:r', '*' + sid + ':(F)'],
+                               capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())

@@ -47,7 +47,15 @@ async def test_auth_assets_and_readonly(setup):
     app = create_dashboard(cfg, KEY, Updates())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://test') as c:
         assert (await c.get('/')).status_code == 200
-        assert (await c.get('/assets/dashboard.js')).status_code == 200
+        assert (await c.get('/assets/portal.js')).status_code == 200
+        for font in ('inter-latin-400-normal.woff2', 'inter-latin-500-normal.woff2',
+                     'inter-latin-600-normal.woff2', 'inter-latin-700-normal.woff2',
+                     'jetbrains-mono-latin-400-normal.woff2'):
+            result = await c.get('/assets/' + font)
+            assert result.status_code == 200
+            assert result.content.startswith(b'wOF2')
+        assert (await c.get('/assets/font-licenses.txt')).status_code == 200
+        assert (await c.get('/assets/dashboard.js')).status_code == 404
         assert (await c.get('/assets/missing')).status_code == 404
         for path in ['/api/summary', '/api/requests', '/api/events', '/api/requests/unknown']:
             assert (await c.get(path)).status_code == 401

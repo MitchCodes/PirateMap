@@ -30,6 +30,7 @@ htmlcov/
 node_modules/
 test-results/
 playwright-report/
+.taste-skill/
 .piratemap/
 # Editors / OS
 .idea/

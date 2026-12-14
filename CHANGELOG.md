@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - Unified routing console
+
+- One React dashboard with shared authentication, navigation, and live updates.
+- Request drawers, live pause/resume, model tables, comparisons, and detail sections.
+- Searchable configuration lists, application dialogs, field validation, and grouped reviews.
+- Local fonts, responsive layouts, keyboard access, and expanded browser regressions.
+- Fix Windows private revision ACL setup and temporary-file cleanup on failure.
+
 ## 0.7.0 — Configuration editor and Model Explorer
 
 - Optional dashboard administration with forms, YAML drafts, validated review/apply, revision history and draining request generations.

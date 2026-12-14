@@ -33,4 +33,4 @@ build-backend = "setuptools.build_meta"
 include = ["piratemap*"]
 
 [tool.setuptools.package-data]
-piratemap = ["templates/*.yaml", "templates/.env.example", "web/*.html", "web/*.css", "web/*.js", "data/*.json"]
+piratemap = ["templates/*.yaml", "templates/.env.example", "web/*.html", "web/*.css", "web/*.js", "web/*.woff2", "web/*.txt", "data/*.json"]

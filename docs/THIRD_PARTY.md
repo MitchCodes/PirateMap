@@ -30,6 +30,12 @@ Platforms, Inc. and affiliates). Their license notices are retained in the built
 JavaScript. TypeScript, Vite and Playwright are development tools only.
 The editor uses ruamel.yaml (MIT) for comment-preserving YAML updates.
 
+The redesigned console bundles Inter and JetBrains Mono under the SIL Open Font
+License 1.1. Their complete notices are in `piratemap/web/font-licenses.txt`.
+Fontsource packages supply the build-time font files; fonts are served locally.
+The hover/press motion layer was copied unchanged from the explicitly requested
+design-taste-frontend skill (`piratemap/web/motion.css` and `motion.js`).
+
 Model facts come from OpenRouter and Models.dev. Benchmark records attribute
 Artificial Analysis, Design Arena or OpenRouter by record, with source URLs.
 See [configuration editor data sources](configuration-editor.md#sources-and-refresh-policy).

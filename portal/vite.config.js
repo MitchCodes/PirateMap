@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 export default defineConfig({
   define: { "process.env.NODE_ENV": '"production"' },
   build: {
-    outDir: "../piratemap/web",
+    outDir: process.env.PIRATEMAP_PREVIEW ? "../test-results/preview" : "../piratemap/web",
     emptyOutDir: false,
     minify: true,
     lib: {
-      entry: "src/main.tsx",
+      entry: process.env.PIRATEMAP_PREVIEW ? "e2e/preview.tsx" : "src/main.tsx",
       formats: ["es"],
       fileName: () => "portal.js",
       cssFileName: "portal",

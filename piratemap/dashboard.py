@@ -151,7 +151,9 @@ def create_dashboard(config, key, updates, runtime=None):
 
     @app.get("/assets/{name}")
     async def asset(name: str):
-        if name not in {"dashboard.js", "dashboard.css", "portal.js", "portal.css"}:
+        if name not in {"portal.js", "portal.css", "motion.js", "motion.css", "font-licenses.txt", "jetbrains-mono-latin-400-normal.woff2",
+                        "inter-latin-400-normal.woff2", "inter-latin-500-normal.woff2",
+                        "inter-latin-600-normal.woff2", "inter-latin-700-normal.woff2"}:
             raise HTTPException(404)
         return FileResponse(ASSETS / name)
 

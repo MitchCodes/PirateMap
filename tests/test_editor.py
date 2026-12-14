@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from piratemap.config import load_config
-from piratemap.config_store import ConfigStore, EditError
+from piratemap.config_store import ConfigStore, EditError, atomic_text
 from piratemap.dashboard import Updates, create_dashboard
 from piratemap.runtime import Runtime
 from piratemap.runtime import RuntimeMiddleware
@@ -15,6 +15,20 @@ from piratemap.credential_store import SecretStore
 from piratemap.state import State
 
 KEY = 'editor-test-key-at-least-24-characters'
+
+
+def test_atomic_write_permission_failure_closes_and_removes_temp(tmp_path, monkeypatch):
+    target = tmp_path / 'private.yaml'
+    target.write_text('original')
+
+    def denied(*args, **kwargs):
+        raise PermissionError('permission setup denied')
+
+    monkeypatch.setattr('piratemap.config_store.os.chmod', denied)
+    with pytest.raises(PermissionError, match='permission setup denied'):
+        atomic_text(target, 'replacement', private=True)
+    assert target.read_text() == 'original'
+    assert list(tmp_path.iterdir()) == [target]
 
 
 def test_bridge_directory_does_not_shadow_standard_library():
@@ -53,7 +67,7 @@ async def test_roundtrip_revision_conflict_restart_and_restore(editor):
     assert '# Keep this comment' in result['yaml']
     assert result['config']['database'] == 'state/new.sqlite3'
     assert runtime.current.config.limits.daily_usd == 3
-    assert runtime.current.config.database.endswith('state/router.sqlite3')
+    assert Path(runtime.current.config.database).as_posix().endswith('state/router.sqlite3')
     assert 'database' in result['restart_required']
     with pytest.raises(EditError) as error:
         await store.apply({'config': raw, 'expected_revision': before['revision']})
